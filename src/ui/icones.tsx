@@ -11,6 +11,9 @@ const D = {
   fechar: <path d="M6 6l12 12M18 6L6 18" />,
   antes: <path d="M15 5l-7 7 7 7" />,
   depois: <path d="M9 5l7 7-7 7" />,
+  ajuste: <path d="M4 8h16M4 16h16M9 5v6M15 13v6" />,
+  ajustes: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></>,
+  compartilhar: <path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2" />,
   abre: <path d="M6 9l6 6 6-6" />,
 };
 export type NomeIcone = keyof typeof D;

@@ -1,12 +1,12 @@
 import { fimDoMes, nomeDoMes, partes, porExtenso, somaMeses, type Dia } from './datas';
-import { brl, inteiro } from './dinheiro';
-import type { Estado, Mes } from './modelo';
+import { inteiro } from './dinheiro';
+import type { Mes } from './modelo';
 
 const r = (c: number) => `R$\u00a0${inteiro(c)}`;
 const acumulado = (m: Mes, ate: number) => m.porDia.slice(0, ate).reduce((a, b) => a + b, 0);
 
 export function salario(m: Mes): string {
-  if (!m.entrou) return m.atual ? 'O salário deste mês ainda não caiu' : `Nada entrou em ${m.nome}`;
+  if (!m.entrou) return `Nada entrou em ${m.nome}${m.atual ? ' até agora' : ''}`;
   if (m.sobra < 0) return m.atual ? `Vão faltar ${r(-m.sobra)} no mês` : `Saíram ${r(-m.sobra)} a mais do que entrou`;
   return `De ${r(m.entrou)}, ${m.atual ? 'devem sobrar' : 'sobraram'} ${r(m.sobra)}`;
 }
@@ -37,13 +37,6 @@ export function patrimonio(m: Mes): string {
   return `Seu patrimônio ${dif < 0 ? 'caiu' : 'subiu'} ${r(Math.abs(dif))} desde ${nomeDoMes(p[0].mes)}`;
 }
 
-/** Uma frase que explica a conta do "livre para hoje". */
-export function explicar(e: Estado): string {
-  const l = e.livre;
-  if (l.falta) return `Com o que já está marcado, seu saldo fica R$ ${brl(l.falta.centavos)} abaixo do mínimo em ${porExtenso(l.falta.dia)}.`;
-  const gasto = l.limite - l.livre + l.passou;
-  return `Até ${porExtenso(l.diaLimite)} sobram R$ ${brl(l.folga)} acima do mínimo, para ${l.dias} ${l.dias === 1 ? 'dia' : 'dias'}: R$ ${brl(l.limite)} por dia${gasto > 0 ? `, menos R$ ${brl(gasto)} já gastos hoje` : ''}.`;
-}
 export function quando(d: Dia, hoje: Dia): string {
   if (d === hoje) return 'hoje';
   if (d === hoje + 1) return 'amanhã';

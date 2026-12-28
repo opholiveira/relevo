@@ -23,6 +23,7 @@ export function area(topo: Ponto[], base: Ponto[]): string {
 }
 /** Altura da mesma curva em um ponto qualquer entre dois dias. */
 export function alturaEm(p: Ponto[], m: number[], i: number): number {
+  if (p.length < 2) return p[0]?.[1] ?? 0;
   const k = Math.max(0, Math.min(p.length - 2, Math.floor(i))), t = Math.max(0, Math.min(1, i - k)), h = p[k + 1][0] - p[k][0];
   const t2 = t * t, t3 = t2 * t;
   return (2 * t3 - 3 * t2 + 1) * p[k][1] + (t3 - 2 * t2 + t) * h * m[k] + (3 * t2 - 2 * t3) * p[k + 1][1] + (t3 - t2) * h * m[k + 1];

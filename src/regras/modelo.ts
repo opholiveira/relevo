@@ -1,6 +1,5 @@
 import { fimDoMes, inicioDoMes, nomeDoMes, partes, somaMeses, type Dia } from './datas';
 import { vencimentoDaCompra, type Cartao } from './fatura';
-import { livreHoje } from './livre';
 
 export type Categoria = 'Mercado' | 'Compras' | 'Restaurantes' | 'Transporte' | 'Lazer' | 'Outros';
 export const CATEGORIAS: Categoria[] = ['Mercado', 'Compras', 'Restaurantes', 'Transporte', 'Lazer', 'Outros'];
@@ -25,7 +24,6 @@ export interface Lancamento {
 export interface Dados {
   inicio: Dia;
   saldoInicial: number;
-  minimo: number;
   cartoes: Cartao[];
   reservaInicial: number;
   /** Valor total informado em cada dia. */
@@ -33,17 +31,19 @@ export interface Dados {
   lancamentos: Lancamento[];
   /** Extras ainda não recebidos. Aparecem, mas não entram em conta nenhuma. */
   previstos: { id: string; dia: Dia; centavos: number; desc: string }[];
+  /** Correções do saldo, com sinal. Não são gasto nem entrada. */
+  ajustes: { id: string; dia: Dia; centavos: number }[];
 }
 /** Movimento na conta, com sinal. A fatura é um movimento só, com as compras dentro. */
 export interface Evento {
   id: string; dia: Dia; centavos: number; nome: string;
-  tipo: Lancamento['tipo'] | 'fatura'; itens: Lancamento[]; cartao?: string;
+  tipo: Lancamento['tipo'] | 'fatura' | 'ajuste'; itens: Lancamento[]; cartao?: string;
 }
 export interface Estado {
   hoje: Dia; dados: Dados; eventos: Evento[]; inicio: Dia; fim: Dia;
   /** Saldo no fim de cada dia, de inicio a fim. */
   saldos: number[];
-  livre: ReturnType<typeof livreHoje>;
+  falta: { dia: Dia; centavos: number } | null;
 }
 
 const soma = (ls: { centavos: number }[]) => ls.reduce((s, l) => s + l.centavos, 0);
@@ -70,6 +70,7 @@ export function montar(dados: Dados, hoje: Dia): Estado {
   }
   for (const [id, f] of faturas)
     todos.push({ id, dia: f.dia, centavos: -soma(f.itens), nome: dados.cartoes.length > 1 ? `Fatura ${f.cartao.nome}` : 'Fatura do cartão', tipo: 'fatura', itens: f.itens, cartao: f.cartao.id });
+  for (const a of dados.ajustes) todos.push({ ...a, nome: 'Correção do saldo', tipo: 'ajuste', itens: [] });
   // O que venceu antes do começo já está dentro do saldo inicial.
   const eventos = todos.filter(e => e.dia >= dados.inicio).sort((a, b) => a.dia - b.dia || b.centavos - a.centavos);
 
@@ -81,18 +82,10 @@ export function montar(dados: Dados, hoje: Dia): Estado {
     saldos.push(s);
   }
 
-  // Início do dia: os gastos de hoje saem da projeção e são descontados do limite, uma vez só.
-  const deHoje = dados.lancamentos.filter(l => l.dia === hoje && diaDaCompra(l) === hoje && l.tipo === 'gasto');
-  const ids = new Set(deHoje.map(l => l.id));
-  const projecao = eventos.filter(e => e.dia >= hoje).flatMap(e => {
-    return [{ dia: e.dia, centavos: e.centavos + soma(e.itens.filter(l => ids.has(l.id))) }];
-  });
-  const livre = livreHoje({
-    hoje, saldo: saldos[hoje - inicio - 1] ?? dados.saldoInicial, minimo: dados.minimo,
-    eventos: projecao, horizonte: HORIZONTE,
-    gastosHoje: deHoje.map(l => ({ dia: saiEm(dados, l), centavos: l.centavos })),
-  });
-  return { hoje, dados, eventos, inicio, fim, saldos, livre };
+  // O primeiro dia, de hoje em diante, em que o saldo previsto fica abaixo de zero.
+  const ruim = saldos.findIndex((v, k) => k >= hoje - inicio && v < 0);
+  const falta = ruim < 0 ? null : { dia: inicio + ruim, centavos: -saldos[ruim] };
+  return { hoje, dados, eventos, inicio, fim, saldos, falta };
 }
 
 export const saldoEm = (e: Estado, d: Dia) => e.saldos[Math.max(0, Math.min(e.saldos.length - 1, d - e.inicio))];
@@ -156,7 +149,7 @@ export function resumo(e: Estado, chave: Dia): Mes {
   const fim = fimDoMes(chave), atual = fim >= e.hoje, limite = Math.min(fim, e.hoje);
   const doMes = e.eventos.filter(x => x.dia >= chave && x.dia <= fim);
   const saiu = (t: Evento['tipo']) => -soma(doMes.filter(x => x.tipo === t));
-  const entrou = soma(doMes.filter(x => x.centavos > 0));
+  const entrou = soma(doMes.filter(x => x.tipo === 'salario' || x.tipo === 'extra'));
   const contas = saiu('conta'), debito = saiu('gasto'), cartao = saiu('fatura'), metas = saiu('meta');
   const lista = gastos(e, chave, limite).sort((a, b) => a.dia - b.dia);
   const porDia = Array.from({ length: partes(fim).d }, (_, i) => soma(lista.filter(l => l.dia === chave + i)));

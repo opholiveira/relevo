@@ -28,9 +28,11 @@ export interface Extra { id: string; dia: Dia; centavos: number; desc: string; /
 
 export interface Cadastro {
   /** O saldo inicial é o do começo deste dia. Nada antes dele mexe no saldo. */
-  inicio: Dia; saldoInicial: number; minimo: number; reservaInicial: number;
+  inicio: Dia; saldoInicial: number; reservaInicial: number;
   cartoes: Cartao[]; regras: Regra[]; compras: Compra[]; extras: Extra[];
   investimentos: { dia: Dia; centavos: number }[];
+  /** Diferenças entre o saldo do app e o do banco, com sinal. */
+  ajustes: { id: string; dia: Dia; centavos: number }[];
 }
 
 export function diaDaRegra(q: Quando, mes: Dia): Dia {
@@ -66,6 +68,21 @@ export function mudarDaliEmDiante(r: Regra, mes: Dia, centavos: number): Regra {
   return { ...r, so, valores: [...r.valores.filter(v => v.mes < m), { mes: m, centavos }] };
 }
 
+/** Muda valor e dia do pagamento de um mês em diante. Se o dia muda, a regra antiga termina e outra começa, para o passado ficar como foi. */
+export function mudarPagamento(r: Regra, mes: Dia, quando: Quando, centavos: number, novoId: string): Regra[] {
+  const nova = mudarDaliEmDiante(r, mes, centavos), m = inicioDoMes(mes);
+  if (quando.tipo === r.quando.tipo && quando.n === r.quando.n) return [nova];
+  if (inicioDoMes(r.desde) >= m) return [{ ...nova, quando }];
+  return [{ ...r, ate: m - 1 }, { ...nova, id: novoId, quando, desde: m }];
+}
+/** Para de repetir depois de hoje. O que já aconteceu fica; se nada aconteceu, a regra some. */
+export function encerrar(r: Regra, hoje: Dia): Regra[] {
+  return ocorrencias(r, hoje).length ? [{ ...r, ate: hoje }] : [];
+}
+/** A próxima vez que a regra acontece, depois do dia dado. */
+export const proxima = (r: Regra, depois: Dia): Lancamento | null =>
+  ocorrencias(r, depois + 70).filter(l => l.dia > depois).sort((a, b) => a.dia - b.dia)[0] ?? null;
+
 /** Uma compra vira um lançamento por parcela. */
 export const parcelas = (c: Compra): Lancamento[] => dividir(c.centavos, c.vezes).map((centavos, k) => ({
   id: `${c.id}-${k}`, origem: c.id, dia: somaMeses(c.dia, k), compra: c.dia, centavos, desc: c.desc, tipo: 'gasto', via: c.via, cartao: c.cartao, cat: c.cat,
@@ -75,7 +92,7 @@ export const parcelas = (c: Compra): Lancamento[] => dividir(c.centavos, c.vezes
 export function expandir(c: Cadastro, ate: Dia): Dados {
   const recebido = c.extras.filter(x => x.recebidoEm !== undefined);
   return {
-    inicio: c.inicio, saldoInicial: c.saldoInicial, minimo: c.minimo, reservaInicial: c.reservaInicial, cartoes: c.cartoes, investimentos: c.investimentos,
+    inicio: c.inicio, saldoInicial: c.saldoInicial, reservaInicial: c.reservaInicial, cartoes: c.cartoes, ajustes: c.ajustes, investimentos: c.investimentos,
     lancamentos: [
       ...c.regras.flatMap(r => ocorrencias(r, ate)), ...c.compras.flatMap(parcelas),
       ...recebido.map((x): Lancamento => ({ id: x.id, origem: x.id, dia: x.recebidoEm!, centavos: x.centavos, desc: x.desc, tipo: 'extra', via: 'conta', cat: 'Outros' })),

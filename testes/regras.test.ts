@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dia, diaUtil, fimDoMes, noMes, partes, porExtenso, somaMeses } from '../src/regras/datas';
 import { brl, dividir, inteiro } from '../src/regras/dinheiro';
-import { livreHoje } from '../src/regras/livre';
 import { vencimentoDaCompra } from '../src/regras/fatura';
 import { interpretar } from '../src/regras/interpretar';
 
@@ -37,48 +36,6 @@ describe('datas', () => {
   it('escreve por extenso', () => {
     expect(porExtenso(dia(2027, 3, 14))).toBe('14 de março');
     expect(porExtenso(dia(2027, 3, 1))).toBe('1º de março');
-  });
-});
-
-describe('livre para hoje', () => {
-  const base = { hoje: 100, saldo: 300000, minimo: 50000, gastosHoje: [], horizonte: 10 };
-  const eventos = [{ dia: 104, centavos: -150000 }, { dia: 109, centavos: 400000 }];
-
-  it('caso obrigatório: R$ 111,11, limitado pelo 9º dia', () => {
-    const r = livreHoje({ ...base, eventos });
-    expect(r.limite).toBe(11111);
-    expect(r.livre).toBe(11111);
-    expect(r.diaLimite).toBe(108);
-    expect(r.dias).toBe(9);
-    expect(r.falta).toBeNull();
-  });
-  it('desconta o gasto de hoje sem mudar o limite do dia', () => {
-    const r = livreHoje({ ...base, eventos, gastosHoje: [{ dia: 100, centavos: 8000 }] });
-    expect(r.limite).toBe(11111);
-    expect(r.livre).toBe(3111);
-  });
-  it('nunca fica negativo quando passo do limite', () => {
-    const r = livreHoje({ ...base, eventos, gastosHoje: [{ dia: 100, centavos: 20000 }] });
-    expect(r.livre).toBe(0);
-    expect(r.passou).toBe(8889);
-  });
-  it('avisa quando e quanto falta', () => {
-    const r = livreHoje({ ...base, eventos: [{ dia: 111, centavos: -282000 }], horizonte: 45 });
-    expect(r.livre).toBe(0);
-    expect(r.falta).toEqual({ dia: 111, centavos: 32000 });
-  });
-  it('avisa quando o gasto de hoje é o que faz faltar, no dia em que o dinheiro sai', () => {
-    const debito = livreHoje({ ...base, eventos, gastosHoje: [{ dia: 100, centavos: 120000 }] });
-    expect(debito.livre).toBe(0);
-    expect(debito.falta).toEqual({ dia: 104, centavos: 20000 });
-    // No cartão, a mesma compra só sai da conta na fatura, depois do salário.
-    const cartao = livreHoje({ ...base, eventos, gastosHoje: [{ dia: 109, centavos: 120000 }] });
-    expect(cartao.livre).toBe(0);
-    expect(cartao.falta).toBeNull();
-  });
-  it('ignora o que está fora do horizonte', () => {
-    const r = livreHoje({ ...base, eventos: [{ dia: 110, centavos: -999999 }] });
-    expect(r.limite).toBe(25000);
   });
 });
 

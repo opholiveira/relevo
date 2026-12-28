@@ -26,19 +26,20 @@ export function LinhaDoTempo({ e, dia, aoMudar }: Props) {
   }, []);
 
   const cena = useMemo(() => {
-    const max = Math.max(...e.saldos), min = Math.min(0, ...e.saldos), k = (base - topo) / (max - min);
+    const previstos = e.dados.previstos.filter(p => p.dia >= e.hoje && p.dia <= e.fim);
+    const max = Math.max(100, ...e.saldos, ...previstos.map(p => saldoEm(e, p.dia) + p.centavos)), min = Math.min(0, ...e.saldos), k = (base - topo) / (max - min);
     const X = (d: Dia) => (d - e.inicio) * LARG, Y = (v: number) => base - (v - min) * k;
     const pts: Ponto[] = e.saldos.map((v, i) => [i * LARG, Y(v)]), iHoje = e.hoje - e.inicio;
     const fim = pts[pts.length - 1][0];
     const fut = pts.slice(iHoje);
     // Um rótulo por evento grande, sem que dois se encostem.
-    const marcos = e.eventos.filter(v => v.tipo !== 'gasto' && v.dia <= e.fim && v.dia >= e.inicio);
+    const marcos = e.eventos.filter(v => v.tipo !== 'gasto' && v.tipo !== 'ajuste' && v.dia <= e.fim && v.dia >= e.inicio);
     const ocupado: [number, number][] = [], rotulos = new Set<Evento>();
     for (const v of [...marcos].sort((a, b) => Math.abs(b.centavos) - Math.abs(a.centavos))) {
       const x = X(v.dia), f: [number, number] = v.centavos > 0 ? [x - 80, x + 8] : [x - 4, x + 82];
       if (Math.abs(v.centavos) >= 25000 && ocupado.every(o => f[1] < o[0] || f[0] > o[1])) { ocupado.push(f); rotulos.add(v); }
     }
-    return { X, Y, pts, m: inclinacoes(pts), fim, marcos, rotulos, passado: caminho(pts.slice(0, iHoje + 1)), futuro: caminho(fut), area: `${caminho(fut)}V${base}H${X(e.hoje)}Z`, areaP: `${caminho(pts.slice(0, iHoje + 1))}V${base}H0Z` };
+    return { X, Y, previstos, temNegativo: min < 0, pts, m: inclinacoes(pts), fim, marcos, rotulos, passado: caminho(pts.slice(0, iHoje + 1)), futuro: caminho(fut), area: `${caminho(fut)}V${base}H${X(e.hoje)}Z`, areaP: `${caminho(pts.slice(0, iHoje + 1))}V${base}H0Z` };
   }, [e, base]);
 
   const t = useRef(dia as number), anim = useRef(0), ultimo = useRef(dia);
@@ -94,7 +95,7 @@ export function LinhaDoTempo({ e, dia, aoMudar }: Props) {
       // Toque: vai ao evento mais perto, ou ao dia tocado.
       const r = caixa.current!.getBoundingClientRect(), i = t.current - e.inicio;
       const d = e.inicio + (ev.clientX - r.left - marcadorX(t.current - e.hoje, w) + i * LARG) / LARG;
-      const perto = cena.marcos.filter(v => Math.abs(v.dia - d) < 1.3).sort((p, q) => Math.abs(p.dia - d) - Math.abs(q.dia - d))[0];
+      const perto = [...cena.marcos, ...cena.previstos].filter(v => Math.abs(v.dia - d) < 1.3).sort((p, q) => Math.abs(p.dia - d) - Math.abs(q.dia - d))[0];
       const alvo = Math.max(e.inicio, Math.min(e.fim, perto?.dia ?? Math.round(d)));
       ultimo.current = alvo; vai(alvo); avisa.current(alvo, true); return;
     }
@@ -104,7 +105,7 @@ export function LinhaDoTempo({ e, dia, aoMudar }: Props) {
   const solta = () => { if (g.current?.move) vai(Math.round(t.current), 160, true); g.current = null; };
 
   const { X, Y } = cena, eHoje = dia === e.hoje;
-  const texto = eHoje ? `Saldo ${inteiro(saldoEm(e, dia))}` : porExtenso(dia);
+  const texto = eHoje ? 'Hoje' : porExtenso(dia);
   const dias = useMemo(() => Array.from({ length: e.fim - e.inicio + 1 }, (_, i) => e.inicio + i), [e.inicio, e.fim]);
 
   return (
@@ -127,8 +128,14 @@ export function LinhaDoTempo({ e, dia, aoMudar }: Props) {
               {cena.rotulos.has(v) && <text class="ev" text-anchor={sobe ? 'end' : 'start'} x={x + (sobe ? -13 : 10)} y={sobe ? Math.max(y + 2, 56) : y - 31}>{v.nome.replace(' do cartão', '')}<tspan class="ev-v" x={x + (sobe ? -13 : 10)} dy="17">{sobe ? '+' : ''}{inteiro(Math.abs(v.centavos))}</tspan></text>}
             </g>;
           })}
+          {cena.previstos.map(v => {
+            // Tracejado: até onde o saldo iria se este dinheiro chegasse.
+            const x = X(v.dia), y = Y(saldoEm(e, v.dia)), alto = Y(saldoEm(e, v.dia) + v.centavos);
+            return <g key={v.id}><path d={`M${x} ${y}V${alto + 6}`} stroke="#C9CEF2" stroke-width="2" stroke-dasharray="3 5" stroke-linecap="round" /><circle cx={x} cy={alto} r="5" fill="#0D0F22" stroke="#C9CEF2" stroke-width="2" stroke-dasharray="3 3" />
+              <text class="ev" text-anchor="end" x={x + 5} y={alto - 31}>{v.desc.length > 11 ? `${v.desc.slice(0, 10)}…` : v.desc}<tspan class="ev-v" x={x + 5} dy="17">+{inteiro(v.centavos)}</tspan></text></g>;
+          })}
         </g>
-        <path d={`M0 ${Y(e.dados.minimo)}H${w}`} stroke="#8E96C4" stroke-dasharray="1.5 6" stroke-linecap="round" opacity=".8" /><text x={w - 14} y={Y(e.dados.minimo) - 7} text-anchor="end" class="eixo min">mínimo {inteiro(e.dados.minimo)}</text>
+        {cena.temNegativo && <><path d={`M0 ${Y(0)}H${w}`} stroke="#8E96C4" stroke-dasharray="1.5 6" stroke-linecap="round" opacity=".8" /><text x={w - 14} y={Y(0) - 7} text-anchor="end" class="eixo min">zero</text></>}
         <g ref={marca}><path d="" stroke="#fff" stroke-width="1.5" opacity=".5" /><circle r="34" fill="url(#lt-r)" /><circle r="9" fill="#fff" /><circle r="4" fill="#4C6FFF" /></g>
         <g ref={dica}><rect x="-66" y="2" width="132" height="36" rx="12" fill="#262A4E" /><text y="25" text-anchor="middle" class="dica">{texto}</text></g>
       </svg>

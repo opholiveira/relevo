@@ -6,3 +6,5 @@ dist
 *.csv
 *.pdf
 *.relevo
+relevo-backup*
+*.ofx

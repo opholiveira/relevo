@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { calcular, expandir, guardarPorMes, mudarDaliEmDiante, mudarSoNoMes, ocorrencias, parcelas, quandoChega, type Cadastro, type Compra, type Regra } from '../src/regras/cadastro';
+import { calcular, encerrar, guardarPorMes, mudarDaliEmDiante, mudarPagamento, mudarSoNoMes, ocorrencias, parcelas, proxima, quandoChega, type Cadastro, type Compra, type Regra } from '../src/regras/cadastro';
 import { dia, diaUtil, inicioDoMes, partes } from '../src/regras/datas';
 import { vencimentoDaCompra } from '../src/regras/fatura';
-import { livreHoje } from '../src/regras/livre';
 import { custoDeVida, limiteDoCartao, mesesDeReserva, patrimonioEm, resumo, saldoEm } from '../src/regras/modelo';
 
 const ini = dia(2027, 1, 1), hoje = dia(2027, 3, 14);
-const vazio: Cadastro = { inicio: ini, saldoInicial: 300000, minimo: 50000, reservaInicial: 0, cartoes: [{ id: 'a', nome: 'Azul', limite: 500000, fecha: 10, vence: 17 }], regras: [], compras: [], extras: [], investimentos: [] };
+const vazio: Cadastro = { inicio: ini, saldoInicial: 300000, reservaInicial: 0, cartoes: [{ id: 'a', nome: 'Azul', limite: 500000, fecha: 10, vence: 17 }], regras: [], compras: [], extras: [], ajustes: [], investimentos: [] };
 const cad = (c: Partial<Cadastro>): Cadastro => ({ ...vazio, ...c });
 const regra = (r: Partial<Regra> = {}): Regra => ({ id: 'r', desc: 'Salário', tipo: 'salario', quando: { tipo: 'dia', n: 5 }, desde: ini, valores: [{ mes: ini, centavos: 400000 }], ...r });
 const compra = (c: Partial<Compra> = {}): Compra => ({ id: 'c', dia: hoje, centavos: 60000, desc: 'Tênis', cat: 'Compras', via: 'cartao', vezes: 1, ...c });
@@ -53,7 +52,6 @@ describe('entradas extras', () => {
     const e = calcular(cad({ extras: [x] }), hoje), sem = calcular(vazio, hoje);
     expect(e.dados.previstos).toHaveLength(1);
     expect(e.saldos).toEqual(sem.saldos);
-    expect(e.livre).toEqual(sem.livre);
   });
   it('conta no dia em que foi recebida, e não no previsto', () => {
     const e = calcular(cad({ extras: [{ ...x, recebidoEm: hoje - 1 }] }), hoje);
@@ -99,26 +97,6 @@ describe('cartões e parcelas', () => {
   it('cartão ainda não cadastrado: o gasto não some', () => expect(saldoEm(calcular(cad({ cartoes: [], compras: [compra()] }), hoje), hoje)).toBe(240000));
 });
 
-describe('livre para hoje, com o cadastro inteiro', () => {
-  it('compra parcelada hoje desconta só a primeira parcela, e as outras entram nas faturas', () => {
-    const antes = calcular(vazio, hoje), e = calcular(cad({ compras: [compra({ vezes: 6 })] }), hoje);
-    expect(e.livre.limite).toBe(antes.livre.limite);
-    expect(e.livre.limite - e.livre.livre + e.livre.passou).toBe(10000);
-  });
-  it('parcela antiga que cai hoje não é gasto de hoje', () => {
-    const e = calcular(cad({ compras: [compra({ dia: dia(2027, 1, 14), vezes: 6 })] }), hoje);
-    expect(e.livre.livre).toBe(e.livre.limite);
-  });
-  it('reserva e investimentos ficam fora', () => {
-    const e = calcular(cad({ reservaInicial: 9999999, investimentos: [{ dia: ini, centavos: 9999999 }] }), hoje);
-    expect(e.livre).toEqual(calcular(vazio, hoje).livre);
-  });
-  it('a meta entra como compromisso', () => {
-    const m = regra({ tipo: 'meta', quando: { tipo: 'dia', n: 20 }, desde: hoje, valores: [{ mes: ini, centavos: 100000 }] });
-    expect(calcular(cad({ regras: [m] }), hoje).livre.limite).toBeLessThan(calcular(vazio, hoje).livre.limite);
-  });
-});
-
 describe('metas, reserva e patrimônio', () => {
   const q = { tipo: 'dia', n: 20 } as const;
   it('calcula quanto guardar para chegar no prazo', () => {
@@ -158,7 +136,7 @@ function sorteado(semente: number): { c: Cadastro; hoje: number } {
   const cartoes = ['a', 'b'].slice(0, r(0, 2)).map(id => ({ id, nome: id, limite: 1e6, fecha: r(1, 31), vence: r(1, 31) }));
   const quando = () => ({ tipo: r(0, 1) ? 'dia' : 'util', n: r(1, 31) }) as Regra['quando'];
   return { hoje: h, c: {
-    inicio, saldoInicial: r(0, 900000), minimo: r(0, 60000), reservaInicial: r(0, 900000), cartoes, investimentos: [{ dia: inicio, centavos: r(0, 900000) }],
+    inicio, saldoInicial: r(0, 900000), reservaInicial: r(0, 900000), cartoes, ajustes: [], investimentos: [{ dia: inicio, centavos: r(0, 900000) }],
     regras: [
       { id: 'sal', desc: 's', tipo: 'salario', quando: quando(), desde: inicio, valores: [{ mes: inicioDoMes(inicio), centavos: r(100000, 900000) }] },
       ...Array.from({ length: r(0, 6) }, (_, i): Regra => ({ id: `k${i}`, desc: 'c', tipo: r(0, 3) ? 'conta' : 'meta', via: 'conta', quando: quando(), desde: inicio, valores: [{ mes: inicioDoMes(inicio), centavos: r(1000, 90000) }] })),
@@ -190,31 +168,32 @@ describe('400 cadastros sorteados', () => {
       expect(liquido(h) - liquido(c.inicio)).toBe(mudou);
     }
   });
-  it('gastar o limite todo dia nunca fura o mínimo, e um centavo a mais por dia fura', () => {
-    let testados = 0;
-    for (const { c, hoje: h } of CASOS) {
-      const e = calcular({ ...c, compras: c.compras.filter(x => x.dia < h) }, h), l = e.livre;
-      const sobra = (porDia: number) => Array.from({ length: 45 }, (_, i) => saldoEm(e, h + i) - porDia * (i + 1) - c.minimo);
-      if (l.falta) { expect(Math.min(...sobra(0))).toBeLessThan(0); expect(l.livre).toBe(0); continue; }
-      testados++;
-      expect(Math.min(...sobra(l.limite))).toBeGreaterThanOrEqual(0);
-      expect(Math.min(...sobra(l.limite + 1))).toBeLessThan(0);
-      expect(l.livre).toBe(l.limite);
-    }
-    expect(testados).toBeGreaterThan(80);
-  });
-  it('gastar hoje não muda o limite do dia, seja no débito ou no cartão', () => {
-    for (const { c, hoje: h } of CASOS) for (const via of ['conta', 'cartao'] as const) {
-      const a = calcular(c, h).livre, b = calcular({ ...c, compras: [...c.compras, compra({ id: 'novo', dia: h, via, centavos: 5000, cartao: 'a' })] }, h).livre;
-      expect(b.limite).toBe(a.limite);
-      expect(b.livre).toBe(Math.max(0, a.livre - 5000));
-    }
-  });
 });
 
-it('caso obrigatório pelo cadastro: R$ 111,11 no 9º dia', () => {
-  const c = cad({ inicio: hoje, regras: [regra({ quando: { tipo: 'dia', n: 23 }, desde: hoje }), regra({ id: 'al', tipo: 'conta', quando: { tipo: 'dia', n: 18 }, desde: hoje, valores: [{ mes: ini, centavos: 150000 }] })] });
-  const d = expandir(c, hoje + 9);
-  const r = livreHoje({ hoje, saldo: c.saldoInicial, minimo: c.minimo, gastosHoje: [], horizonte: 10, eventos: d.lancamentos.map(l => ({ dia: l.dia, centavos: l.tipo === 'salario' ? l.centavos : -l.centavos })) });
-  expect(r).toMatchObject({ limite: 11111, dias: 9, diaLimite: hoje + 8 });
+describe('saldo', () => {
+  it('avisa o primeiro dia em que a conta fica negativa, e quanto falta', () => {
+    const al = regra({ tipo: 'conta', quando: { tipo: 'dia', n: 26 }, valores: [{ mes: ini, centavos: 332000 }], desde: hoje });
+    expect(calcular(cad({ inicio: hoje, regras: [al] }), hoje).falta).toEqual({ dia: dia(2027, 3, 26), centavos: 32000 });
+    expect(calcular(vazio, hoje).falta).toBeNull();
+  });
+  it('corrigir o saldo muda o saldo, mas não é gasto nem entrada', () => {
+    const e = calcular(cad({ ajustes: [{ id: 'j', dia: hoje, centavos: 5000 }, { id: 'k', dia: hoje, centavos: -1200 }] }), hoje), m = resumo(e, dia(2027, 3, 1));
+    expect(saldoEm(e, hoje) - saldoEm(e, hoje - 1)).toBe(3800);
+    expect([m.entrou, m.total, m.sobra]).toEqual([0, 0, 0]);
+  });
+});
+describe('mudar o pagamento', () => {
+  const q = { tipo: 'util', n: 5 } as const, ate = dia(2027, 4, 30);
+  it('muda dia e valor dali em diante, e o passado fica como foi', () => {
+    const rs = mudarPagamento(regra(), dia(2027, 3, 1), q, 450000, 'novo');
+    expect(rs.flatMap(r => ocorrencias(r, ate)).map(l => [l.dia, l.centavos])).toEqual([
+      [dia(2027, 1, 5), 400000], [dia(2027, 2, 5), 400000], [dia(2027, 3, 5), 450000], [diaUtil(2027, 4, 5), 450000]]);
+    expect(new Set(rs.map(r => r.id)).size).toBe(rs.length);
+  });
+  it('desde o primeiro mês, só troca a regra', () => expect(mudarPagamento(regra(), ini, q, 1, 'novo')).toHaveLength(1));
+  it('encerrar guarda o que já aconteceu', () => {
+    expect(ocorrencias(encerrar(regra(), hoje)[0], ate)).toHaveLength(3);
+    expect(encerrar(regra({ desde: hoje + 1 }), hoje)).toEqual([]);
+  });
+  it('acha o próximo', () => expect(proxima(regra(), hoje)?.dia).toBe(dia(2027, 4, 5)));
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cadastroFicticio } from '../src/demo/dados';
 import { calcular, type Compra } from '../src/regras/cadastro';
-import { dia, partes } from '../src/regras/datas';
+import { dia } from '../src/regras/datas';
 import * as frases from '../src/regras/frases';
 import { gastos, meses, resumo, saldoEm } from '../src/regras/modelo';
 
@@ -22,11 +22,7 @@ describe.each(HOJES)('dados fictícios em %i', hoje => {
     expect(sobras[4]).toBeLessThan(0);
   });
   it('nunca deixam a conta negativa', () => expect(Math.min(...e.saldos)).toBeGreaterThan(0));
-  it('dão um valor livre plausível', () => {
-    expect(e.livre.falta).toBeNull();
-    expect(e.livre.livre).toBeGreaterThan(1500);
-    expect(e.livre.livre).toBeLessThan(40000);
-  });
+  it('não têm aviso de falta', () => expect(e.falta).toBeNull());
   it('fecham a conta: o que entrou é igual ao que saiu mais a sobra', () => {
     for (const k of meses(e)) {
       const m = resumo(e, k);
@@ -46,16 +42,12 @@ describe('gastar hoje', () => {
   const hoje = dia(2027, 3, 14), d = cadastroFicticio(hoje), antes = calcular(d, hoje);
   const com = (c: Partial<Compra>) => calcular({ ...d, compras: [...d.compras,
     { id: 'x', dia: hoje, centavos: 3000, desc: 'Mercado', via: 'conta', cat: 'Mercado', vezes: 1, ...c }] }, hoje);
-  it('no débito, desconta uma vez do limite e do saldo', () => {
+  it('no débito, sai do saldo uma vez', () => {
     const e = com({});
-    expect(e.livre.limite).toBe(antes.livre.limite);
-    expect(antes.livre.livre - e.livre.livre).toBe(3000);
     expect(saldoEm(antes, hoje) - saldoEm(e, hoje)).toBe(3000);
   });
-  it('no cartão, desconta do limite e não mexe no saldo de hoje', () => {
+  it('no cartão, não mexe no saldo de hoje', () => {
     const e = com({ via: 'cartao' });
-    expect(e.livre.limite).toBe(antes.livre.limite);
-    expect(antes.livre.livre - e.livre.livre).toBe(3000);
     expect(saldoEm(e, hoje)).toBe(saldoEm(antes, hoje));
   });
   it('aparece nos gastos do mês', () => expect(gastos(com({}), hoje, hoje)).toHaveLength(1));
@@ -69,7 +61,6 @@ describe('frases', () => {
   });
   it('imprime as frases para revisão', () => {
     const l = ms.map((m, i) => [m.nome, frases.salario(m), frases.ritmo(m, ms[i - 1] ?? null), frases.categorias(m), frases.diasQuentes(m), frases.parcelas(m), frases.patrimonio(m)].join(' | '));
-    console.log(l.join('\n'), '\n', frases.explicar(e), partes(e.livre.diaLimite));
     expect(l.join()).not.toMatch(/NaN|undefined/);
   });
 });

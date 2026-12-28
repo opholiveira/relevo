@@ -10,3 +10,4 @@ it('a curva passa pelos valores exatos e nunca os ultrapassa', () => {
     expect(v).toBeGreaterThanOrEqual(lo - 1e-6); expect(v).toBeLessThanOrEqual(hi + 1e-6);
   }
 });
+it('com um dia só, a curva não quebra', () => { expect(alturaEm([[4, 7]], [0], 0)).toBe(7); expect(alturaEm([], [], 0)).toBe(0); });

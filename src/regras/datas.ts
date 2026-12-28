@@ -56,6 +56,15 @@ export function diaUtil(a: number, m: number, n: number): Dia {
   return ultimo;
 }
 
+const doisDigitos = (n: number) => String(n).padStart(2, '0');
+export const paraIso = (n: Dia) => { const p = partes(n); return `${p.a}-${doisDigitos(p.m)}-${doisDigitos(p.d)}`; };
+export function deIso(t: string): Dia | null {
+  const m = t.match(/^(\d{4})-(\d\d)-(\d\d)$/);
+  if (!m) return null;
+  const d = dia(+m[1], +m[2], +m[3]);
+  return paraIso(d) === t ? d : null;
+}
+
 export function porExtenso(n: Dia): string {
   const p = partes(n);
   return `${p.d === 1 ? '1º' : p.d} de ${MESES[p.m - 1]}`;

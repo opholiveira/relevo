@@ -43,7 +43,6 @@ export function cadastroFicticio(hoje: Dia): Cadastro {
   for (let d = inicio; d <= hoje; d++) {
     const s = partes(d).sem, chance = s === 6 ? .98 : s === 5 ? .92 : s === 0 ? .72 : .66;
     const vezes = sorte() < chance ? (sorte() < .25 ? 2 : 1) : 0;
-    // Hoje começa sem gastos, para o "livre para hoje" aparecer inteiro.
     for (let k = 0; k < (d === hoje ? 0 : vezes); k++) {
       let alvo = sorte() * pesos, j = 0;
       while ((alvo -= LOJAS[j][4]) > 0) j++;
@@ -54,7 +53,7 @@ export function cadastroFicticio(hoje: Dia): Cadastro {
   }
   const venda = noDia(5, 19);
   return {
-    inicio, saldoInicial: 98000, minimo: 30000, reservaInicial: 620000, regras, compras,
+    inicio, saldoInicial: 98000, ajustes: [], reservaInicial: 620000, regras, compras,
     cartoes: [{ id: 'cartao', nome: 'Cartão', limite: 600000, fecha: 10, vence: 17 }],
     extras: [{ id: 'violao', dia: venda, centavos: 35000, desc: 'Venda do violão', recebidoEm: venda }],
     investimentos: [812000, 821500, 846000, 839500, 858000, 881000, 894500].map((centavos, i) => ({ dia: mes(i), centavos })),
