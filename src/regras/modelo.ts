@@ -1,4 +1,4 @@
-import { fimDoMes, inicioDoMes, nomeDoMes, partes, somaMeses, type Dia } from './datas';
+import { fimDoMes, inicioDoMes, noMes, nomeDoMes, partes, somaMeses, type Dia } from './datas';
 import { vencimentoDaCompra, type Cartao } from './fatura';
 
 export type Categoria = 'Mercado' | 'Compras' | 'Restaurantes' | 'Transporte' | 'Lazer' | 'Outros';
@@ -18,6 +18,8 @@ export interface Lancamento {
   /** Dia da compra, quando é parcelada. */
   compra?: Dia;
   cartao?: string;
+  /** Vencimento da primeira parcela, informado pelo banco. */ fatura?: Dia;
+  /** Meta que recebe a contribuição. */ meta?: string;
   /** De qual cadastro veio. */
   origem?: string;
 }
@@ -27,17 +29,18 @@ export interface Dados {
   cartoes: Cartao[];
   reservaInicial: number;
   /** Valor total informado em cada dia. */
-  investimentos: { dia: Dia; centavos: number }[];
+  investimentos: { dia: Dia; centavos: number; nome?: string }[];
+  guardados: { id: string; dia: Dia; centavos: number; meta?: string; inv?: string; fora?: true; nome: string }[];
   lancamentos: Lancamento[];
   /** Extras ainda não recebidos. Aparecem, mas não entram em conta nenhuma. */
   previstos: { id: string; dia: Dia; centavos: number; desc: string }[];
   /** Correções do saldo, com sinal. Não são gasto nem entrada. */
-  ajustes: { id: string; dia: Dia; centavos: number }[];
+  ajustes: { id: string; dia: Dia; centavos: number; desc?: string }[];
 }
 /** Movimento na conta, com sinal. A fatura é um movimento só, com as compras dentro. */
 export interface Evento {
   id: string; dia: Dia; centavos: number; nome: string;
-  tipo: Lancamento['tipo'] | 'fatura' | 'ajuste'; itens: Lancamento[]; cartao?: string;
+  tipo: Lancamento['tipo'] | 'fatura' | 'ajuste' | 'guardado'; itens: Lancamento[]; cartao?: string;
 }
 export interface Estado {
   hoje: Dia; dados: Dados; eventos: Evento[]; inicio: Dia; fim: Dia;
@@ -55,6 +58,7 @@ export const cartaoDe = (d: Dados, l: Lancamento) => d.cartoes.find(c => c.id ==
 /** Dia em que o dinheiro sai da conta. Sem cartão cadastrado, conta como débito, para nunca sumir. */
 export function saiEm(d: Dados, l: Lancamento): Dia {
   const c = l.via === 'cartao' ? cartaoDe(d, l) : undefined;
+  if (c && l.fatura !== undefined) { const p = partes(l.fatura); return noMes(p.a, p.m + (l.parcela ? l.parcela[0] - 1 : 0), c.vence); }
   return c ? vencimentoDaCompra(diaDaCompra(l), c, l.parcela ? l.parcela[0] - 1 : 0) : l.dia;
 }
 
@@ -70,7 +74,8 @@ export function montar(dados: Dados, hoje: Dia): Estado {
   }
   for (const [id, f] of faturas)
     todos.push({ id, dia: f.dia, centavos: -soma(f.itens), nome: dados.cartoes.length > 1 ? `Fatura ${f.cartao.nome}` : 'Fatura do cartão', tipo: 'fatura', itens: f.itens, cartao: f.cartao.id });
-  for (const a of dados.ajustes) todos.push({ ...a, nome: 'Correção do saldo', tipo: 'ajuste', itens: [] });
+  for (const a of dados.ajustes) todos.push({ id: a.id, dia: a.dia, centavos: a.centavos, nome: a.desc ?? 'Correção do saldo', tipo: 'ajuste', itens: [] });
+  for (const g of dados.guardados) if (!g.fora) todos.push({ id: g.id, dia: g.dia, centavos: -g.centavos, nome: g.centavos > 0 ? `Guardado: ${g.nome}` : `Retirado: ${g.nome}`, tipo: 'guardado', itens: [] });
   // O que venceu antes do começo já está dentro do saldo inicial.
   const eventos = todos.filter(e => e.dia >= dados.inicio).sort((a, b) => a.dia - b.dia || b.centavos - a.centavos);
 
@@ -103,11 +108,21 @@ export function limiteDoCartao(e: Estado, id: string) {
   return { usado, disponivel: limite - usado };
 }
 
-export interface Patrimonio { contas: number; reserva: number; investimentos: number; divida: number }
+export interface Patrimonio { contas: number; reserva: number; metas: number; investimentos: number; divida: number }
+/** O que há em uma meta. Sem meta, na reserva. */
+export const guardadoEm = (e: Estado, d: Dia, meta?: string) => (meta ? 0 : e.dados.reservaInicial)
+  + soma(e.dados.lancamentos.filter(l => l.tipo === 'meta' && l.meta === meta && l.dia >= e.inicio && l.dia <= d)) + soma(e.dados.guardados.filter(g => g.inv === undefined && g.meta === meta && g.dia <= d));
+/** O último valor informado, mais o que foi investido depois dele. */
+export function investidoEm(e: Estado, d: Dia, nome: string) {
+  const u = e.dados.investimentos.filter(x => (x.nome ?? '') === nome && x.dia <= d).reduce((v, x) => (x.dia >= v.dia ? x : v), { dia: -Infinity, centavos: 0 });
+  return u.centavos + soma(e.dados.guardados.filter(g => g.inv === nome && g.dia > u.dia && g.dia <= d));
+}
+export const nomesInvestidos = (d: { investimentos: { nome?: string }[]; guardados: { inv?: string }[] }) => [...new Set([...d.investimentos.map(x => x.nome ?? ''), ...d.guardados.flatMap(g => g.inv ?? [])])];
 export const patrimonioEm = (e: Estado, d: Dia): Patrimonio => ({
   contas: saldoEm(e, d),
-  reserva: e.dados.reservaInicial + soma(e.dados.lancamentos.filter(l => l.tipo === 'meta' && l.dia >= e.inicio && l.dia <= d)),
-  investimentos: e.dados.investimentos.reduce((v, x) => (x.dia <= d && x.dia >= v.dia ? x : v), { dia: -Infinity, centavos: 0 }).centavos,
+  reserva: guardadoEm(e, d),
+  metas: [...new Set([...e.dados.lancamentos.flatMap(l => l.meta ?? []), ...e.dados.guardados.flatMap(g => g.meta ?? [])])].reduce((s, m) => s + guardadoEm(e, d, m), 0),
+  investimentos: nomesInvestidos(e.dados).reduce((s, n) => s + investidoEm(e, d, n), 0),
   divida: soma(devendo(e, d)),
 });
 
@@ -161,7 +176,7 @@ export function resumo(e: Estado, chave: Dia): Mes {
   const doMes = e.eventos.filter(x => x.dia >= chave && x.dia <= fim);
   const saiu = (t: Evento['tipo']) => 0 - soma(doMes.filter(x => x.tipo === t));
   const entrou = soma(doMes.filter(x => x.tipo === 'salario' || x.tipo === 'extra'));
-  const contas = saiu('conta'), debito = saiu('gasto'), cartao = saiu('fatura'), metas = saiu('meta');
+  const contas = saiu('conta'), debito = saiu('gasto'), cartao = saiu('fatura'), metas = saiu('meta') + saiu('guardado');
   const lista = gastos(e, chave, limite).sort((a, b) => a.dia - b.dia);
   const porDia = Array.from({ length: partes(fim).d }, (_, i) => soma(lista.filter(l => l.dia === chave + i)));
   const categorias = Object.fromEntries(CATEGORIAS.map(c => [c, soma(lista.filter(l => l.cat === c))])) as Record<Categoria, number>;

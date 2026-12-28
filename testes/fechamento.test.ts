@@ -11,7 +11,7 @@ const nov = dia(2026, 11, 1), dez = dia(2026, 12, 1), jan = dia(2027, 1, 1);
 const azul = { id: 'a', nome: 'Azul', limite: 0, fecha: 10, vence: 17 };
 const compra = (id: string, d: number, centavos: number, c: Partial<Compra> = {}): Compra => ({ id, dia: d, centavos, desc: id, cat: 'Mercado', via: 'conta', vezes: 1, ...c });
 const regra = (id: string, tipo: Regra['tipo'], n: number, centavos: number): Regra => ({ id, desc: id, tipo, quando: { tipo: 'dia', n }, desde: nov, valores: [{ mes: nov, centavos }] });
-const cad = (c: Partial<Cadastro> = {}): Cadastro => ({ inicio: nov, saldoInicial: 100000, reservaInicial: 0, cartoes: [azul], regras: [regra('Salário', 'salario', 5, 400000), regra('Aluguel', 'conta', 10, 150000)], compras: [], extras: [], investimentos: [], ajustes: [], ...c });
+const cad = (c: Partial<Cadastro> = {}): Cadastro => ({ inicio: nov, saldoInicial: 100000, reservaInicial: 0, cartoes: [azul], regras: [regra('Salário', 'salario', 5, 400000), regra('Aluguel', 'conta', 10, 150000)], compras: [], extras: [], investimentos: [], ajustes: [], metas: [], guardados: [], importados: [], ...c });
 
 describe('mês que começou pela metade', () => {
   const c = cad({ inicio: dia(2026, 12, 20), regras: [], compras: [compra('x', dia(2026, 12, 28), 5000), compra('y', dia(2027, 1, 3), 9000)] });

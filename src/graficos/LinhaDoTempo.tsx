@@ -15,6 +15,8 @@ const marcadorX = (dt: number, w: number) => dt >= 0 ? CASA + (w - CASA - 62) * 
 
 interface Props { e: Estado; dia: Dia; aoMudar: (d: Dia, tocou: boolean) => void }
 
+const curto = (t: string) => t.length > 18 ? `${t.slice(0, 17)}…` : t;
+
 export function LinhaDoTempo({ e, dia, aoMudar }: Props) {
   const caixa = useRef<HTMLDivElement>(null), mundo = useRef<SVGGElement>(null), marca = useRef<SVGGElement>(null), dica = useRef<SVGGElement>(null);
   const [{ w, h }, setTam] = useState({ w: 390, h: 300 });
@@ -125,7 +127,8 @@ export function LinhaDoTempo({ e, dia, aoMudar }: Props) {
             const x = X(v.dia), y = Y(saldoEm(e, v.dia)), sobe = v.centavos > 0, fut = v.dia >= e.hoje;
             return <g key={v.id} opacity={fut ? 1 : .6}>
               <circle cx={x} cy={y} r={cena.rotulos.has(v) ? 5 : 3.5} fill="#0D0F22" stroke="#fff" stroke-width="2" />
-              {cena.rotulos.has(v) && <text class="ev" text-anchor={sobe ? 'end' : 'start'} x={x + (sobe ? -13 : 10)} y={sobe ? Math.max(y + 2, 56) : y - 31}>{v.nome.replace(' do cartão', '')}<tspan class="ev-v" x={x + (sobe ? -13 : 10)} dy="17">{sobe ? '+' : ''}{inteiro(Math.abs(v.centavos))}</tspan></text>}
+              {/* Hoje fica sob a etiqueta do dia, e a lista logo abaixo já mostra. */}
+              {cena.rotulos.has(v) && v.dia !== e.hoje && <text class="ev" text-anchor={sobe ? 'end' : 'start'} x={x + (sobe ? -13 : 10)} y={sobe ? Math.max(y + 2, 56) : y - 31}>{curto(v.nome.replace(' do cartão', ''))}<tspan class="ev-v" x={x + (sobe ? -13 : 10)} dy="17">{sobe ? '+' : ''}{inteiro(Math.abs(v.centavos))}</tspan></text>}
             </g>;
           })}
           {cena.previstos.map(v => {

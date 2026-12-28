@@ -1,10 +1,12 @@
 /** O formato do que fica guardado no iPhone e dentro do backup. */
 import type { Cadastro } from '../regras/cadastro';
 import type { Dia } from '../regras/datas';
+import type { Colunas } from '../importar/leitura';
 import type { Aprendido } from '../regras/interpretar';
 
-export const VERSAO = 1;
-export interface Documento { versao: number; cadastro: Cadastro; aprendido: Aprendido; ultimoBackup: Dia | null; /** Último mês cujo fechamento foi visto ou dispensado. */ fechado?: Dia }
+export const VERSAO = 2;
+export interface Documento { versao: number; cadastro: Cadastro; aprendido: Aprendido; ultimoBackup: Dia | null; /** Último mês cujo fechamento foi visto ou dispensado. */ fechado?: Dia;
+  /** Colunas que a pessoa corrigiu, por cabeçalho de CSV. */ colunas?: Record<string, Colunas> }
 
 export class DadosInvalidos extends Error {}
 export class VersaoNova extends Error {}
@@ -13,7 +15,10 @@ export class VersaoNova extends Error {}
  * Uma função por mudança de formato: MIGRACOES[1] leva da versão 1 para a 2, e assim por diante.
  * Nunca mude nem apague uma migração já publicada, e teste cada uma com dados da versão antiga.
  */
-const MIGRACOES: Record<number, (d: any) => any> = {};
+const MIGRACOES: Record<number, (d: any) => any> = {
+  // 2: metas, dinheiro guardado e marcas de importação.
+  1: d => ({ ...d, cadastro: { ...d.cadastro, metas: [], guardados: [], importados: [] } }),
+};
 
 export function abrirDocumento(x: unknown, migracoes = MIGRACOES, versao = VERSAO): Documento {
   let d = x as any;
@@ -57,8 +62,16 @@ function validar(d: any): asserts d is Documento {
   lista(c.extras, 'extras', x => { id(x, 'extras'); int(x.dia, 'extras'); mais(x.centavos, 'extras'); txt(x.desc, 'extras'); if (x.recebidoEm !== undefined) int(x.recebidoEm, 'extras'); });
   lista(c.ajustes, 'ajustes', x => { id(x, 'ajustes'); int(x.dia, 'ajustes'); int(x.centavos, 'ajustes'); });
   lista(c.investimentos, 'investimentos', x => { int(x.dia, 'investimentos'); int(x.centavos, 'investimentos'); });
+  lista(c.metas, 'metas', x => { id(x, 'metas'); txt(x.nome, 'metas'); mais(x.alvo, 'metas'); if (x.prazo !== undefined) int(x.prazo, 'metas'); });
+  lista(c.guardados, 'guardados', x => { id(x, 'guardados'); int(x.dia, 'guardados'); int(x.centavos, 'guardados'); for (const k of [x.meta, x.inv]) if (k !== undefined) txt(k, 'guardados'); });
+  exige(Array.isArray(c.importados), 'importados'); c.importados.forEach((x: unknown) => txt(x, 'importados'));
+  for (const x of c.regras) if (x.meta !== undefined) txt(x.meta, 'regras');
+  for (const x of c.compras) if (x.fatura !== undefined) int(x.fatura, 'compras');
+  for (const x of c.investimentos) if (x.nome !== undefined) txt(x.nome, 'investimentos');
+  for (const x of c.ajustes) if (x.desc !== undefined) txt(x.desc, 'ajustes');
+  if (d.colunas !== undefined) { obj(d.colunas, 'colunas'); for (const v of Object.values<any>(d.colunas)) { obj(v, 'colunas'); for (const k of ['dia', 'valor', 'desc']) int(v[k], 'colunas'); um(v.tipo, VIAS, 'colunas'); } }
   obj(d.aprendido, 'aprendido');
-  for (const v of Object.values<any>(d.aprendido)) { obj(v, 'aprendido'); if (v.cat !== undefined) um(v.cat, CATS, 'aprendido'); if (v.via !== undefined) um(v.via, VIAS, 'aprendido'); }
+  for (const v of Object.values<any>(d.aprendido)) { obj(v, 'aprendido'); if (v.cat !== undefined) um(v.cat, CATS, 'aprendido'); if (v.via !== undefined) um(v.via, VIAS, 'aprendido'); if (v.regra !== undefined) txt(v.regra, 'aprendido'); }
   if (d.fechado !== undefined) int(d.fechado, 'fechado');
   if (d.ultimoBackup !== null) int(d.ultimoBackup, 'ultimoBackup');
 }

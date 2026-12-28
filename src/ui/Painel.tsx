@@ -25,10 +25,10 @@ function Detalhe({ k, sel, m, antes }: { k: Chave; sel?: string | number; m: Mes
   const [dia, setDia] = useState(typeof sel === 'number' ? sel : null), [cat, setCat] = useState(typeof sel === 'string' ? sel as Categoria : null);
   const [parte, setParte] = useState<number | null>(null), { abrir, estado } = useAcoes(), p = { m, antes, entrada: false, ordem: 0, alto: true };
   if (k === 'salario') {
-    const partes = [['Entrou', m.entrou, ['salario', 'extra']], ['Contas', m.contas, ['conta']], ['Gastos na conta', m.debito, ['gasto']], ['Fatura do cartão', m.cartao, ['fatura']], ['Metas', m.metas, ['meta']]] as const;
+    const partes = [['Entrou', m.entrou, ['salario', 'extra']], ['Contas', m.contas, ['conta']], ['Gastos na conta', m.debito, ['gasto']], ['Fatura do cartão', m.cartao, ['fatura']], [m.metas < 0 ? 'Voltou da reserva e metas' : 'Reserva e metas', m.metas, ['meta', 'guardado']]] as const;
     const ev = parte === null ? [] : estado.eventos.filter(v => v.dia >= m.chave && v.dia < m.chave + m.diasNoMes && (partes[parte][2] as readonly string[]).includes(v.tipo));
-    return <><Salario {...p} />{parte === null ? <Linhas itens={[...partes.map(([nome, v], i) => ({ nome, valor: brl(v), tocar: v ? () => setParte(i) : undefined })), { nome: m.atual ? 'Resta' : 'Sobra', valor: `${m.sobra < 0 ? '−' : ''}${brl(Math.abs(m.sobra))}` }]} />
-      : <><button type="button" class="mais" onClick={() => setParte(null)}>Ver todas as partes</button><h3 class="lista-t">{partes[parte][0]}, R$ {brl(partes[parte][1])}</h3><Linhas itens={ev.map(v => ({ nome: v.nome, nota: `${v.dia > estado.hoje ? 'marcado para ' : ''}${porExtenso(v.dia)}`, valor: brl(Math.abs(v.centavos)) }))} /></>}</>;
+    return <><Salario {...p} />{parte === null ? <Linhas itens={[...partes.map(([nome, v], i) => ({ nome, valor: `${v < 0 ? '+' : ''}${brl(Math.abs(v))}`, tocar: v ? () => setParte(i) : undefined })), { nome: m.atual ? 'Resta' : 'Sobra', valor: `${m.sobra < 0 ? '−' : ''}${brl(Math.abs(m.sobra))}` }]} />
+      : <><button type="button" class="mais" onClick={() => setParte(null)}>Ver todas as partes</button><h3 class="lista-t">{partes[parte][0]}, R$ {brl(Math.abs(partes[parte][1]))}</h3><Linhas itens={ev.map(v => ({ nome: v.nome, nota: `${v.dia > estado.hoje ? 'marcado para ' : ''}${porExtenso(v.dia)}`, valor: brl(Math.abs(v.centavos)) }))} /></>}</>;
   }
   if (k === 'ritmo') { let s = 0; return <><Ritmo {...p} /><Linhas itens={m.porDia.slice(0, m.ate).map((v, i) => ({ nome: porExtenso(m.chave + i), nota: `R$ ${brl(s += v)} no mês`, valor: brl(v) })).filter((_, i) => m.porDia[i]).reverse()} /></>; }
   if (k === 'onde') {

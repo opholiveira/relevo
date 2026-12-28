@@ -92,8 +92,8 @@ export function Compromissos({ e }: { e: Estado }) {
   const ativos = cartoesAtivos(c), cartoes = c.cartoes.filter(k => ativos.includes(k) || faturas(c, e.hoje, k).some(f => f.total > 0));
   const porMes = contas.reduce((s, x) => s + x.proxima.centavos, 0), ultima = ps.length ? Math.max(...ps.map(x => x.ultimo)) : 0, vazio = !contas.length && !cartoes.length;
   const como = (via: string, id?: string) => via !== 'cartao' ? 'débito' : cartoes.length > 1 ? c.cartoes.find(k => k.id === id)?.nome ?? 'cartão' : 'cartão';
-  const linha = ({ regra, proxima }: (typeof contas)[number]) => <li key={regra.id}><button class="evento" onClick={() => abrir({ k: 'regra', id: regra.id })}>
-    <Icone n={regra.tipo} s={20} /><p>{regra.desc}<small>{quando(proxima.dia, e.hoje)}{regra.tipo === 'conta' ? `, ${como(proxima.via, proxima.cartao)}` : regra.tipo === 'meta' ? ', vai para a reserva' : ''}</small></p><b>{regra.tipo === 'salario' ? '+' : ''}{brl(proxima.centavos)}</b><span class="seta"><Icone n="depois" s={16} /></span></button></li>;
+  const linha = ({ regra, proxima }: (typeof contas)[number]) => <li key={regra.id}><button class="evento" onClick={() => abrir(regra.tipo !== 'meta' ? { k: 'regra', id: regra.id } : regra.meta ? { k: 'meta', id: regra.meta } : { k: 'reserva' })}>
+    <Icone n={regra.tipo} s={20} /><p>{regra.desc}<small>{quando(proxima.dia, e.hoje)}{regra.tipo === 'conta' ? `, ${como(proxima.via, proxima.cartao)}` : regra.tipo === 'meta' ? `, vai para ${regra.meta ? 'a meta' : 'a reserva'}` : ''}</small></p><b>{regra.tipo === 'salario' ? '+' : ''}{brl(proxima.centavos)}</b><span class="seta"><Icone n="depois" s={16} /></span></button></li>;
   return <div class="tela comp">
     <h1>{p.sai ? <>R$ {inteiro(p.sai)} saem da conta em 30 dias</> : 'Nada para pagar nos próximos 30 dias'}</h1>
     {p.sai > 0 && <Regua e={e} eventos={p.eventos} />}
@@ -101,7 +101,7 @@ export function Compromissos({ e }: { e: Estado }) {
     {cartoes.map(k => <PainelCartao key={k.id} e={e} cartao={k} />)}
     {ps.length > 0 && <section class="solto"><h2>As parcelas acabam em {nomeDoMes(ultima)}{partes(ultima).a > partes(e.hoje).a + 1 || ultima >= somaMeses(inicioDoMes(e.hoje), 12) ? ` de ${partes(ultima).a}` : ''}</h2>
       <p class="leitura">Ainda faltam <b>R$ {brl(ps.reduce((s, x) => s + x.resta, 0))}</b></p><Raias ps={ps} abrir={id => abrir({ k: 'lancamento', id })} /></section>}
-    {contas.length > 0 && <section class="solto"><h2>R$ {inteiro(porMes)} por mês em contas{contas.some(x => x.regra.tipo === 'meta') ? ' e reserva' : ' fixas'}</h2><ul class="repete">{contas.map(linha)}</ul></section>}
+    {contas.length > 0 && <section class="solto"><h2>R$ {inteiro(porMes)} por mês em contas{contas.some(x => x.regra.tipo === 'meta') ? ' e metas' : ' fixas'}</h2><ul class="repete">{contas.map(linha)}</ul></section>}
     <section class="solto"><h2>{salarios.length ? `R$ ${inteiro(salarios.reduce((s, x) => s + x.proxima.centavos, 0))} de salário por mês` : 'Nenhum salário cadastrado'}</h2><ul class="repete">{salarios.map(linha)}</ul></section>
   </div>;
 }

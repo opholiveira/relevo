@@ -32,7 +32,7 @@ export function parcelas(m: Mes): string {
   const u = m.parcelas[m.parcelas.length - 1];
   return u ? `As parcelas acabam em ${nomeDoMes(u.mes)}${u.mes >= somaMeses(m.chave, 12) ? ` de ${partes(u.mes).a}` : ''}` : 'Nenhuma parcela pela frente';
 }
-export const liquido = (p: Mes['patrimonio'][number]) => p.contas + p.reserva + p.investimentos - p.divida;
+export const liquido = (p: Mes['patrimonio'][number]) => p.contas + p.reserva + p.metas + p.investimentos - p.divida;
 export function patrimonio(m: Mes): string {
   const p = m.patrimonio, fim = p[p.length - 1];
   if (liquido(fim) < 0) return `Você deve ${r(-liquido(fim))} a mais do que tem`;

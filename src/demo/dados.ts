@@ -56,6 +56,8 @@ export function cadastroFicticio(hoje: Dia): Cadastro {
     inicio, saldoInicial: 98000, ajustes: [], reservaInicial: 620000, regras, compras,
     cartoes: [{ id: 'cartao', nome: 'Cartão', limite: 600000, fecha: 10, vence: 17 }],
     extras: [{ id: 'violao', dia: venda, centavos: 35000, desc: 'Venda do violão', recebidoEm: venda }],
-    investimentos: [812000, 821500, 846000, 839500, 858000, 881000, 894500].map((centavos, i) => ({ dia: mes(i), centavos })),
+    metas: [{ id: 'viagem', nome: 'Viagem', alvo: 480000, prazo: noDia(12, 15) }], importados: [],
+    guardados: [90000, 60000, 45000, 30000, 0, 50000].flatMap((centavos, i) => centavos ? [{ id: `g${i}`, dia: i ? noDia(i, 22) : inicio, centavos, meta: 'viagem', ...(i ? {} : { fora: true as const }) }] : []),
+    investimentos: [[512000, 517500, 523000, 528500, 534000, 540000, 546000], [300000, 304000, 323000, 311000, 324000, 341000, 348500]].flatMap((vs, k) => vs.map((centavos, i) => ({ dia: mes(i), centavos, nome: ['Tesouro', 'Fundo'][k] }))),
   };
 }

@@ -19,7 +19,7 @@ const abrev = (n: number) => MESES[n - 1].slice(0, 3);
 export function Salario({ m, entrada, ordem, abrir, alto }: PropsGrafico) {
   const uid = useId();
   const [foco, setFoco] = useState<number | null>(null);
-  const partesS = [['Contas', m.contas, '#3D5BE8'], ['Gastos', m.debito, '#6A5BF2'], ['Cartão', m.cartao, '#8F6BFA'], ['Metas', m.metas, '#B48CFF'], [m.atual ? 'Resta' : 'Sobra', Math.max(0, m.sobra), '#A9E4FF']] as const;
+  const partesS = [['Contas', m.contas, '#3D5BE8'], ['Gastos', m.debito, '#6A5BF2'], ['Cartão', m.cartao, '#8F6BFA'], ['Metas', Math.max(0, m.metas), '#B48CFF'], [m.atual ? 'Resta' : 'Sobra', Math.max(0, m.sobra), '#A9E4FF']] as const;
   const v = useTransicao([m.entrou, ...partesS.map(p => p[1])], 750, ordem * 90, entrada);
   const tem = partesS.map(p => p[1] > 0), vivas = tem.filter(Boolean).length, H = (typeof alto === 'number' ? alto : alto ? 330 : 246) - (alto ? 0 : (5 - vivas) * 22), vao = 9, saidas = v.slice(1), total = Math.max(v[0], saidas.reduce((a, b) => a + b), 1);
   // Cada faixa tem espaço mínimo para o nome; a espessura continua proporcional ao valor.
@@ -173,15 +173,15 @@ export function Patrimonio({ m, entrada, ordem, abrir, alto }: PropsGrafico) {
   // Sempre 12 posições, para a troca de mês deslizar em vez de pular.
   const pad = <T,>(f: (x: (typeof p)[number]) => T) => Array.from({ length: N }, (_, k) => f(p[Math.min(k, n - 1)]));
   // Conta negativa não tem área: quem mostra é a linha, abaixo do zero.
-  const total = Math.max(...p.map(x => Math.max(0, x.contas) + x.reserva + x.investimentos), 1), fundo = Math.min(0, ...p.map(liquido));
-  const v = useTransicao([...pad(x => Math.max(0, x.contas)), ...pad(x => x.reserva), ...pad(x => x.investimentos), ...pad(liquido), total, fundo], 700, ordem * 90, entrada);
+  const total = Math.max(...p.map(x => Math.max(0, x.contas) + x.reserva + x.metas + x.investimentos), 1), fundo = Math.min(0, ...p.map(liquido));
+  const v = useTransicao([...pad(x => Math.max(0, x.contas)), ...pad(x => x.reserva + x.metas), ...pad(x => x.investimentos), ...pad(liquido), total, fundo], 700, ordem * 90, entrada);
   const H = alto ? 290 : 186, base = H - 24, X = (k: number) => 4 + k * (L - 8) / Math.max(1, n - 1), Y = (c: number) => base - (c - v[4 * N + 1]) / Math.max(1, v[4 * N] - v[4 * N + 1]) * (base - 10);
   const toque = useToque({ aoPassar: x => setFoco(Math.max(0, Math.min(n - 1, Math.round(x / largura() * (n - 1))))), aoSoltar: () => setFoco(null), aoTocar: () => abrir?.() });
   const ks = Array.from({ length: n }, (_, k) => k), pilha = (q: number) => ks.map((k): Ponto => [X(k), Y([0, N, 2 * N].slice(0, q).reduce((s, o) => s + v[o + k], 0))]);
-  const cores = ['#2A3BA8', '#4B6DF5', `url(#${uid}pt)`], nomes = ['Contas', 'Reserva', 'Investimentos'], tinta = ['#fff', '#fff', '#12132A'];
-  const ult = [u.contas, u.reserva, u.investimentos];
+  const cores = ['#2A3BA8', '#4B6DF5', `url(#${uid}pt)`], nomes = ['Contas', u.metas ? 'Reserva e metas' : 'Reserva', 'Investimentos'], tinta = ['#fff', '#fff', '#12132A'];
+  const ult = [u.contas, u.reserva + u.metas, u.investimentos];
   return <>
-    <Legenda><b>{liquido(u) < 0 ? '−' : ''}R$ {inteiro(Math.abs(liquido(u)))}</b> {foco === null ? 'já descontado o cartão' : `em ${nomeDoMes(u.mes)}`}</Legenda>
+    <Legenda>{n > 1 && <b>{liquido(u) < 0 ? '−' : ''}R$ {inteiro(Math.abs(liquido(u)))}</b>} {foco === null ? n > 1 ? 'já descontado o cartão' : 'Já descontado o cartão. A evolução aparece a partir do segundo mês' : `em ${nomeDoMes(u.mes)}`}</Legenda>
     <svg class="g" viewBox={`0 0 ${L} ${H}`} {...toque} aria-hidden="true">
       <defs><linearGradient id={`${uid}pt`} x2="0" y2="1"><stop offset="0" stop-color="#BBA0FF" /><stop offset="1" stop-color="#8566F2" /></linearGradient></defs>
       {n > 1 ? cores.map((c, k) => <path key={k} d={area(pilha(k + 1), pilha(k))} fill={c} />)
@@ -191,7 +191,9 @@ export function Patrimonio({ m, entrada, ordem, abrir, alto }: PropsGrafico) {
       {fundo < 0 && <path d={`M4 ${Y(0)}H${L - 4}`} stroke="#A3AAD6" stroke-width="1" stroke-dasharray="2 4" />}
       {foco !== null && n > 1 && <path d={`M${X(i)} 4V${base}`} stroke="#fff" opacity=".6" stroke-width="1.5" />}
       {n > 1 && <circle cx={X(i)} cy={Y(v[3 * N + i])} r="6" fill="#fff" />}
-      {nomes.map((nome, k) => { const topo = pilha(k + 1)[n - 1][1], pe = pilha(k)[n - 1][1]; return pe - topo > (n > 1 ? 17 : 8) && <text key={k} x={n > 1 ? L - 16 : 148} y={k === 2 && n > 1 ? pe - 9 : (topo + pe) / 2 + 5} text-anchor={n > 1 ? 'end' : 'start'} class="dentro" fill={n > 1 ? tinta[k] : '#fff'}>{nome} {inteiro(ult[k])}</text>; })}
+      {nomes.map((nome, k) => { // O nome só entra se couber inteiro na faixa, também na ponta esquerda dele, onde ela pode ser mais fina.
+        const f = n > 1 ? Math.min(1, 150 / (X(n - 1) - X(n - 2))) : 0, y = (q: number) => { const t = pilha(q); return [t[n - 1][1], n > 1 ? t[n - 1][1] + (t[n - 2][1] - t[n - 1][1]) * f : t[n - 1][1]]; };
+        const topo = Math.max(...y(k + 1)), pe = Math.min(...y(k)); return pe - topo > (n > 1 ? 17 : 8) && <text key={k} x={n > 1 ? L - 16 : 148} y={k === 2 && n > 1 ? pe - 9 : (topo + pe) / 2 + 5} text-anchor={n > 1 ? 'end' : 'start'} class="dentro" fill={n > 1 ? tinta[k] : '#fff'}>{nome} {inteiro(ult[k])}</text>; })}
       {p.map((q, k) => (n - 1 - k) % (n > 8 ? 2 : 1) === 0 && <text key={k} x={X(k)} y={H - 4} text-anchor={k === 0 ? 'start' : k === n - 1 ? 'end' : 'middle'} class="eixo">{abrev(partes(q.mes).m)}</text>)}
     </svg>
   </>;

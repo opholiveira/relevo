@@ -26,7 +26,7 @@ export function Comecar({ hoje, salvar, exemplo }: { hoje: Dia; salvar: (d: Docu
   const comecar = async () => {
     if (s === null || !v || v < 0 || !quando) return setErro(true);
     const regra: Regra = { id: novoId(), desc: 'Salário', tipo: 'salario', quando, desde, valores: [{ mes, centavos: v }] };
-    setFalhou(!await salvar(comCadastro({ inicio: hoje, saldoInicial: neg ? -Math.abs(s) : s, reservaInicial: 0, cartoes: [], regras: [regra], compras: [], extras: [], ajustes: [], investimentos: [] })));
+    setFalhou(!await salvar(comCadastro({ inicio: hoje, saldoInicial: neg ? -Math.abs(s) : s, reservaInicial: 0, cartoes: [], regras: [regra], compras: [], extras: [], ajustes: [], investimentos: [], metas: [], guardados: [], importados: [] })));
   };
   if (rest) return <Restaurar hoje={hoje} temDados={false} aplicar={salvar} voltar={() => setRest(false)} />;
   return <form class="tela comeco" noValidate onSubmit={e => { e.preventDefault(); comecar(); }}><h1>Três respostas e o app já funciona</h1>

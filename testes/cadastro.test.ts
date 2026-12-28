@@ -5,7 +5,7 @@ import { vencimentoDaCompra } from '../src/regras/fatura';
 import { custoDeVida, limiteDoCartao, mesesDeReserva, patrimonioEm, resumo, saldoEm } from '../src/regras/modelo';
 
 const ini = dia(2027, 1, 1), hoje = dia(2027, 3, 14);
-const vazio: Cadastro = { inicio: ini, saldoInicial: 300000, reservaInicial: 0, cartoes: [{ id: 'a', nome: 'Azul', limite: 500000, fecha: 10, vence: 17 }], regras: [], compras: [], extras: [], ajustes: [], investimentos: [] };
+const vazio: Cadastro = { inicio: ini, saldoInicial: 300000, reservaInicial: 0, cartoes: [{ id: 'a', nome: 'Azul', limite: 500000, fecha: 10, vence: 17 }], regras: [], compras: [], extras: [], ajustes: [], investimentos: [], metas: [], guardados: [], importados: [] };
 const cad = (c: Partial<Cadastro>): Cadastro => ({ ...vazio, ...c });
 const regra = (r: Partial<Regra> = {}): Regra => ({ id: 'r', desc: 'Salário', tipo: 'salario', quando: { tipo: 'dia', n: 5 }, desde: ini, valores: [{ mes: ini, centavos: 400000 }], ...r });
 const compra = (c: Partial<Compra> = {}): Compra => ({ id: 'c', dia: hoje, centavos: 60000, desc: 'Tênis', cat: 'Compras', via: 'cartao', vezes: 1, ...c });
@@ -139,11 +139,13 @@ function sorteado(semente: number): { c: Cadastro; hoje: number } {
     inicio, saldoInicial: r(0, 900000), reservaInicial: r(0, 900000), cartoes, ajustes: [], investimentos: [{ dia: inicio, centavos: r(0, 900000) }],
     regras: [
       { id: 'sal', desc: 's', tipo: 'salario', quando: quando(), desde: inicio, valores: [{ mes: inicioDoMes(inicio), centavos: r(100000, 900000) }] },
-      ...Array.from({ length: r(0, 6) }, (_, i): Regra => ({ id: `k${i}`, desc: 'c', tipo: r(0, 3) ? 'conta' : 'meta', via: 'conta', quando: quando(), desde: inicio, valores: [{ mes: inicioDoMes(inicio), centavos: r(1000, 90000) }] })),
+      ...Array.from({ length: r(0, 6) }, (_, i): Regra => ({ id: `k${i}`, desc: 'c', tipo: r(0, 3) ? 'conta' : 'meta', meta: r(0, 1) ? 'm' : undefined, via: 'conta', quando: quando(), desde: inicio, valores: [{ mes: inicioDoMes(inicio), centavos: r(1000, 90000) }] })),
       { id: 'ass', desc: 'a', tipo: 'conta', via: 'cartao', cartao: 'b', quando: quando(), desde: inicio, valores: [{ mes: inicioDoMes(inicio), centavos: 3990 }] },
     ],
     compras: Array.from({ length: r(0, 60) }, (_, i): Compra => { const cartao = r(0, 1); return { id: `c${i}`, dia: r(0, 9) ? inicio + r(0, h - inicio) : h, centavos: r(100, 90000), desc: 'x', cat: 'Outros', via: cartao ? 'cartao' : 'conta', cartao: r(0, 1) ? 'a' : 'b', vezes: cartao ? r(1, 12) : 1 }; }),
     extras: Array.from({ length: r(0, 4) }, (_, i) => ({ id: `x${i}`, dia: h, centavos: r(100, 90000), desc: 'e', ...(r(0, 1) ? { recebidoEm: inicio + r(0, h - inicio) } : {}) })),
+    metas: [{ id: 'm', nome: 'M', alvo: 500000 }], importados: [],
+    guardados: Array.from({ length: r(0, 5) }, (_, i) => ({ id: `g${i}`, dia: inicio + r(0, h - inicio), centavos: r(-50000, 90000), ...[{}, { meta: 'm' }, { inv: 'CDB' }][r(0, 2)] })),
   } };
 }
 const CASOS = Array.from({ length: 400 }, (_, i) => sorteado(i + 1));
@@ -158,7 +160,7 @@ describe('400 cadastros sorteados', () => {
   });
   it('o patrimônio só muda com o que entrou e com o que foi gasto', () => {
     for (const { c, hoje: h } of CASOS) {
-      const e = calcular(c, h), liquido = (d: number) => { const p = patrimonioEm(e, d); return p.contas + p.reserva + p.investimentos - p.divida; };
+      const e = calcular(c, h), liquido = (d: number) => { const p = patrimonioEm(e, d); return p.contas + p.reserva + p.metas + p.investimentos - p.divida; };
       const mudou = c.regras.length && e.dados.lancamentos.reduce((s, l) => {
         if (l.tipo === 'salario' || l.tipo === 'extra') return l.dia > c.inicio && l.dia <= h ? s + l.centavos : s;
         if (l.tipo === 'meta') return s;

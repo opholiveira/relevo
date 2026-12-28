@@ -3,7 +3,7 @@ import { noMes, partes, type Dia } from './datas';
 export interface Cartao {
   id: string; nome: string; /** 0 quando não foi informado. */ limite: number; fecha: number; vence: number;
   /** Diferenças entre a fatura do app e a do banco, com sinal. O dia diz em qual fatura entram. */
-  acertos?: { id: string; dia: Dia; centavos: number }[];
+  acertos?: { id: string; dia: Dia; centavos: number; /** Estorno que veio na fatura do banco. */ desc?: string; banco?: true }[];
   /** Não aparece para compras novas, mas o que já foi comprado continua sendo cobrado. */
   encerrado?: boolean;
 }

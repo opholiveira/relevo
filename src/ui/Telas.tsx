@@ -11,12 +11,16 @@ import { mudaCadastro, novoId, useAcoes, type Tela } from './acoes';
 import { Campo, Categorias, DataDe, Segmentos, Texto, textoDoValor, Valor, Vezes } from './campos';
 import { VerFechamento } from './Fechamento';
 import { Folha, Linhas } from './Folha';
+import { EditarInvestimento, EditarMeta, EditarReserva, Guardar } from './FolhasPatrimonio';
+import { Importar } from './Importar';
+import { AjustarTrava } from './Trava';
 import { Acerto, Adicionar, EditarCartao, EditarRegra, EmAndamento, Forma, VerFaturas } from './FolhasCompromissos';
 
 export const comLetraMaiuscula = (t: string) => t && t[0].toUpperCase() + t.slice(1);
 export const VALOR_RUIM = 'Escreva um valor, por exemplo 80 ou 23,90';
 export const DIA_RUIM = 'Escreva um dia entre 1 e 31. Dia útil vai até 22';
 
+const nomeDoGuardado = (c: Documento['cadastro'], g: Documento['cadastro']['guardados'][number]) => `${g.fora ? 'Valor informado' : g.centavos > 0 ? 'Guardado' : 'Retirado'}: ${c.metas.find(m => m.id === g.meta)?.nome ?? g.inv ?? 'Reserva'}`;
 /** Dois toques para apagar, sem janela no meio do caminho. */
 export function Apagar({ texto, certeza, fazer }: { texto: string; certeza: string; fazer: () => void }) {
   const [certo, setCerto] = useState(false);
@@ -43,6 +47,10 @@ function EditarLancamento({ id }: { id: string }) {
   const [valor, setValor] = useState(o ? textoDoValor(o.centavos) : ''), [desc, setDesc] = useState(o?.desc ?? ''), [dia, setDia] = useState(extra?.recebidoEm ?? o?.dia ?? hoje);
   const [cat, setCat] = useState<Categoria>(compra?.cat ?? 'Outros'), [por, setPor] = useState(compra?.via === 'cartao' ? compra.cartao ?? c.cartoes[0]?.id ?? 'conta' : 'conta'), [vezes, setVezes] = useState(compra?.vezes ?? 1);
   const [chegou, setChegou] = useState(extra ? extra.recebidoEm !== undefined : true), [erro, setErro] = useState(false);
+  const g = c.guardados.find(x => x.id === id), aj = c.ajustes.find(x => x.id === id);
+  if (!o && (g || aj)) { const x = (g ?? aj)!, nome = g ? nomeDoGuardado(c, g) : aj!.desc ?? 'Correção do saldo';
+    return <Folha titulo={nome} fechar={voltar}><Linhas itens={[{ nome: porExtenso(x.dia), nota: g?.fora ? 'Não mexeu no saldo da conta' : 'Mexeu no saldo, sem contar como gasto nem entrada', valor: brl(Math.abs(x.centavos)) }]} />
+      <Apagar texto="Apagar" certeza="Tocar de novo para apagar" fazer={async () => { if (await muda(mudaCadastro(k => ({ guardados: k.guardados.filter(q => q.id !== id), ajustes: k.ajustes.filter(q => q.id !== id) })), `${nome} apagado`)) voltar(); }} /></Folha>; }
   if (!o) return null;
   const via: Compra['via'] = por === 'conta' ? 'conta' : 'cartao';
   const v = lerValor(valor), futuro = !!extra && chegou && dia > hoje;
@@ -51,8 +59,8 @@ function EditarLancamento({ id }: { id: string }) {
     const nome = comLetraMaiuscula(desc.trim()) || (extra ? 'Entrada extra' : 'Gasto');
     const ok = await muda(d => {
       const n = mudaCadastro(k => compra
-        ? { compras: k.compras.map(x => x.id === id ? { ...x, centavos: v, desc: nome, dia, cat, via, cartao: via === 'cartao' ? por : undefined, vezes: via === 'cartao' ? vezes : 1 } : x) }
-        : { extras: k.extras.map(x => x.id === id ? { id, dia, centavos: v, desc: nome, ...(chegou ? { recebidoEm: dia } : {}) } : x) })(d);
+        ? { compras: k.compras.map(x => x.id === id ? { ...x, centavos: v, desc: nome, dia, cat, fatura: x.dia === dia && x.cartao === por ? x.fatura : undefined, via, cartao: via === 'cartao' ? por : undefined, vezes: via === 'cartao' ? vezes : 1 } : x) }
+        : { extras: k.extras.map(x => x.id === id ? { id, dia, centavos: v, desc: nome, ...(x.banco ? { banco: true as const } : {}), ...(chegou ? { recebidoEm: dia } : {}) } : x) })(d);
       return compra ? { ...n, aprendido: aprender(n.aprendido, compra, { desc: nome, cat, via }) } : n;
     }, 'Mudança salva');
     if (ok) voltar();
@@ -73,7 +81,9 @@ function EditarLancamento({ id }: { id: string }) {
 function Lancamentos() {
   const { doc, voltar, abrir } = useAcoes(), [n, setN] = useState(60);
   const todos = [...doc.cadastro.compras.map(x => ({ ...x, sinal: '', nota: x.via === 'cartao' ? `cartão${x.vezes > 1 ? ` em ${x.vezes}x` : ''}` : 'débito' })),
-    ...doc.cadastro.extras.map(x => ({ ...x, dia: x.recebidoEm ?? x.dia, sinal: '+', nota: x.recebidoEm === undefined ? 'a receber' : 'entrada' }))].reverse().sort((a, b) => b.dia - a.dia);
+    ...doc.cadastro.extras.map(x => ({ ...x, dia: x.recebidoEm ?? x.dia, sinal: '+', nota: x.recebidoEm === undefined ? 'a receber' : 'entrada' })),
+    ...doc.cadastro.guardados.map(x => ({ ...x, desc: nomeDoGuardado(doc.cadastro, x), centavos: Math.abs(x.centavos), sinal: '', nota: 'reserva, meta ou investimento' })),
+    ...doc.cadastro.ajustes.map(x => ({ ...x, desc: x.desc ?? 'Correção do saldo', centavos: Math.abs(x.centavos), sinal: x.centavos < 0 ? '−' : '+', nota: 'não é gasto nem entrada' }))].reverse().sort((a, b) => b.dia - a.dia);
   return <Folha titulo="Lançamentos" fechar={voltar} rotulo="Voltar">
     {todos.length ? <Linhas itens={todos.slice(0, n).map(x => ({ nome: x.desc, nota: `${porExtenso(x.dia)}, ${x.nota}`, valor: x.sinal + brl(x.centavos), tocar: () => abrir({ k: 'lancamento', id: x.id }) }))} /> : <p class="nota">Nada lançado ainda. Na tela Agora, escreva por exemplo mercado 80.</p>}
     {todos.length > n && <button type="button" class="mais" onClick={() => setN(n + 100)}>Mostrar mais</button>}
@@ -154,7 +164,7 @@ export function Restaurar({ hoje, temDados, aplicar, voltar }: { hoje: number; t
 export const diasSemBackup = (d: Documento, hoje: number) => hoje - (d.ultimoBackup ?? d.cadastro.inicio);
 
 function Ajustes() {
-  const { doc, hoje, exemplo, voltar, abrir, sairDoExemplo, comecarDoZero } = useAcoes(), c = doc.cadastro;
+  const { doc, hoje, exemplo, trava, voltar, abrir, sairDoExemplo, comecarDoZero } = useAcoes(), c = doc.cadastro;
   const [prot, setProt] = useState<boolean | null>(null);
   useEffect(() => { protegido().then(setProt); }, []);
   const dias = diasSemBackup(doc, hoje), n = c.compras.length + c.extras.length;
@@ -163,8 +173,10 @@ function Ajustes() {
       { nome: 'Corrigir saldo', nota: 'Quando o app e o banco não batem', tocar: () => abrir({ k: 'saldo' }) },
       { nome: 'Lançamentos', nota: n === 1 ? '1 gasto ou entrada' : `${n} gastos e entradas`, tocar: () => abrir({ k: 'lancamentos' }) },
       ...(exemplo ? [] : [
+        { nome: 'Importar do banco', nota: 'Extrato ou fatura em OFX, CSV ou PDF', tocar: () => abrir({ k: 'importar' }) },
         { nome: 'Fazer backup', nota: doc.ultimoBackup === null ? 'Nenhum backup feito ainda' : dias <= 0 ? 'Último feito hoje' : `Último há ${dias} ${dias === 1 ? 'dia' : 'dias'}`, tocar: () => abrir({ k: 'backup' }) },
-        { nome: 'Restaurar backup', nota: 'Trazer os dados de um arquivo', tocar: () => abrir({ k: 'restaurar' }) }]),
+        { nome: 'Restaurar backup', nota: 'Trazer os dados de um arquivo', tocar: () => abrir({ k: 'restaurar' }) },
+        { nome: 'Bloquear com Face ID', nota: trava.ativa ? 'Ligado' : 'Desligado', tocar: () => abrir({ k: 'trava' }) }]),
     ]} />
     {exemplo ? <><p class="nota">Você está vendo dados fictícios. O que mudar aqui some ao sair.</p><button type="button" class="mais" onClick={sairDoExemplo}>Sair do exemplo</button></> : <>
       <p class="nota">Seus dados ficam só neste iPhone. {prot === true ? 'O iPhone confirmou que não vai apagá-los sozinho.' : prot === false ? 'O iPhone não garantiu que nunca vai apagá-los sozinho, então o backup semanal importa.' : ''}</p>
@@ -187,6 +199,12 @@ export function TelaAberta({ t, salvarLido, restaurar }: { t: Tela; salvarLido: 
     case 'andamento': return <EmAndamento />;
     case 'cartao': return <EditarCartao id={t.id} depois={t.depois} segue={t.segue} salvarLido={salvarLido} />;
     case 'backup': return <Backup />;
+    case 'importar': return <Importar />;
+    case 'guardar': return <Guardar para={t.para} />;
+    case 'reserva': return <EditarReserva />;
+    case 'meta': return <EditarMeta id={t.id} />;
+    case 'investimento': return <EditarInvestimento nome={t.nome} />;
+    case 'trava': return <AjustarTrava />;
     case 'restaurar': return <Restaurar hoje={hoje} temDados aplicar={restaurar} voltar={voltar} />;
   }
 }

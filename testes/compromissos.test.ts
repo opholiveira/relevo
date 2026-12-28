@@ -9,7 +9,7 @@ import { gastos, saldoEm } from '../src/regras/modelo';
 
 const hoje = dia(2026, 12, 28), ini = dia(2026, 12, 20), mes = dia(2026, 12, 1);
 const azul: Cartao = { id: 'a', nome: 'Azul', limite: 500000, fecha: 10, vence: 17 };
-const cad = (c: Partial<Cadastro> = {}): Cadastro => ({ inicio: ini, saldoInicial: 300000, reservaInicial: 0, cartoes: [azul], regras: [], compras: [], extras: [], investimentos: [], ajustes: [], ...c });
+const cad = (c: Partial<Cadastro> = {}): Cadastro => ({ inicio: ini, saldoInicial: 300000, reservaInicial: 0, cartoes: [azul], regras: [], compras: [], extras: [], investimentos: [], ajustes: [], metas: [], guardados: [], importados: [], ...c });
 const compra = (c: Partial<Compra> = {}): Compra => ({ id: 'c', dia: hoje, centavos: 60000, desc: 'Tênis', cat: 'Compras', via: 'cartao', vezes: 1, ...c });
 const conta = (r: Partial<Regra> = {}): Regra => ({ id: 'r', desc: 'Luz', tipo: 'conta', quando: { tipo: 'dia', n: 10 }, desde: hoje + 1, valores: [{ mes, centavos: 15000 }], ...r });
 

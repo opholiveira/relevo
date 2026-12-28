@@ -27,12 +27,12 @@ function LinhaEvento({ v, hoje, aberto, alternar }: { v: Item; hoje: Dia; aberto
   const data = quando(v.dia, hoje) === porExtenso(v.dia) ? `${diaDaSemana(v.dia)}, ${porExtenso(v.dia)}` : `${quando(v.dia, hoje)}, ${diaDaSemana(v.dia)}`;
   return <li>
     <button class={`evento${v.previsto ? ' previsto' : ''}`} onClick={alternar} aria-expanded={aberto}>
-      <Icone n={v.tipo} s={20} /><p>{v.nome}<small>{v.previsto ? `a receber, ${v.dia < hoje ? `era para ${porExtenso(v.dia)}` : quando(v.dia, hoje)}` : data}</small></p>
+      <Icone n={v.tipo === 'guardado' ? 'meta' : v.tipo} s={20} /><p>{v.nome}<small>{v.previsto ? `a receber, ${v.dia < hoje ? `era para ${porExtenso(v.dia)}` : quando(v.dia, hoje)}` : data}</small></p>
       <b>{sobe ? '+' : v.tipo === 'ajuste' ? '−' : ''}{brl(Math.abs(v.centavos))}</b><span class={`seta${aberto ? ' vira' : ''}`}><Icone n="abre" s={16} /></span>
     </button>
     {aberto && <div class="detalhe">{v.tipo === 'fatura'
       ? <ul>{[...v.itens].sort((a, b) => b.centavos - a.centavos).map(l => { const c = <><span>{l.desc}{l.parcela && ` ${l.parcela[0]} de ${l.parcela[1]}`}</span><span>{brl(l.centavos)}</span></>; return <li key={l.id}>{l.tipo === 'gasto' ? <button onClick={() => abrir({ k: 'lancamento', id: l.origem! })}>{c}</button> : c}</li>; })}</ul>
-      : <p>{v.previsto ? 'Só entra no saldo quando você marcar como recebido.' : v.tipo === 'gasto' ? `${l.cat}, pago na conta.` : v.tipo === 'meta' ? 'Vai da conta para a reserva.' : v.tipo === 'ajuste' ? 'Você corrigiu o saldo neste dia. Não é gasto nem entrada.' : sobe ? 'Entra na conta.' : 'Sai da conta neste dia.'}</p>}
+      : <p>{v.previsto ? 'Só entra no saldo quando você marcar como recebido.' : v.tipo === 'gasto' ? `${l.cat}, pago na conta.` : v.tipo === 'meta' || v.tipo === 'guardado' ? `${sobe ? 'Voltou para a conta' : 'Sai da conta e continua sendo seu'}. Está na tela Patrimônio.` : v.tipo === 'ajuste' ? v.nome === 'Correção do saldo' ? 'Você corrigiu o saldo neste dia. Não é gasto nem entrada.' : 'Mexe no saldo, mas não é gasto nem entrada.' : sobe ? 'Entra na conta.' : 'Sai da conta neste dia.'}</p>}
       {(edita || v.previsto) && !varios && v.tipo !== 'fatura' && <div class="botoes">{v.previsto && <button class="forte" onClick={recebi}>Já recebi</button>}{edita && <button onClick={edita}>Editar</button>}</div>}</div>}
   </li>;
 }

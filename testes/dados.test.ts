@@ -35,10 +35,17 @@ describe('formato dos dados', () => {
   });
   it('não abre dados de uma versão mais nova', () => expect(() => abrirDocumento({ ...doc, versao: 99 })).toThrow(VersaoNova));
   it('migra passo a passo, sem tocar no original', () => {
-    const { aprendido: _, ...v1 } = doc, antes = structuredClone(v1);
+    const { aprendido: _, ...resto } = doc, v1 = { ...resto, versao: 1 }, antes = structuredClone(v1);
     const d = abrirDocumento(v1, { 1: x => ({ ...x, aprendido: {} }), 2: x => { x.cadastro.ajustes = []; return x; } }, 3);
     expect(d.versao).toBe(3); expect(d.aprendido).toEqual({}); expect(v1).toEqual(antes);
     expect(() => abrirDocumento(v1, {}, 2)).toThrow(DadosInvalidos);
+  });
+  it('da versão 1 para a 2: nada muda no saldo nem no patrimônio', () => {
+    const v2 = structuredClone(doc) as any, h = hoje;
+    v2.cadastro.guardados = []; v2.cadastro.metas = [];
+    const v1 = structuredClone(v2); v1.versao = 1; for (const k of ['metas', 'guardados', 'importados']) delete v1.cadastro[k];
+    const d = abrirDocumento(v1);
+    expect(d).toEqual(v2); expect(calcular(d.cadastro, h).saldos).toEqual(calcular(v2.cadastro, h).saldos);
   });
 });
 it('lê valores digitados', () => {

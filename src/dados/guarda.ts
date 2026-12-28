@@ -29,6 +29,9 @@ export async function ler(): Promise<Documento | null> {
   return d;
 }
 export const gravar = (d: Documento) => comBanco('readwrite', s => s.put(d, 'atual'));
+/** A trava fica fora do documento: não vai para o backup nem é restaurada em outro aparelho. */
+export const lerTrava = () => comBanco('readonly', s => s.get('trava'));
+export const gravarTrava = (t: unknown) => comBanco('readwrite', s => t === null ? s.delete('trava') as IDBRequest<any> : s.put(t, 'trava'));
 export const apagar = () => comBanco('readwrite', s => s.clear());
 
 /** Pede ao navegador para não apagar os dados sozinho. null: o aparelho não informa. */

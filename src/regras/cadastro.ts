@@ -17,22 +17,36 @@ export interface Regra {
   valores: { mes: Dia; centavos: number }[];
   /** Mudanças de um mês só, pela chave do mês. null pula o mês. */
   so?: Record<number, { centavos?: number; dia?: Dia } | null>;
+  /** Só em contribuições: para qual meta. Sem isto, vai para a reserva. */ meta?: string;
   /** Para ao somar este total. A última contribuição é só o que falta. */
   total?: number;
 }
 export interface Compra {
   id: string; dia: Dia; centavos: number; desc: string; cat: Categoria;
   via: 'conta' | 'cartao'; cartao?: string; vezes: number;
+  /** Vencimento da fatura da primeira parcela, quando o banco informou. Vale mais do que a conta pelo dia de fechamento. */ fatura?: Dia;
+  /** Já foi conferida com um arquivo do banco. */ banco?: true;
 }
-export interface Extra { id: string; dia: Dia; centavos: number; desc: string; /** Sem isto, ainda não conta no saldo. */ recebidoEm?: Dia }
+export interface Extra { id: string; dia: Dia; centavos: number; desc: string; /** Sem isto, ainda não conta no saldo. */ recebidoEm?: Dia; banco?: true }
+
+export interface Meta { id: string; nome: string; alvo: number; prazo?: Dia }
+/** Dinheiro que foi da conta para a reserva, uma meta ou um investimento. Negativo é o caminho de volta. */
+export interface Guardado {
+  id: string; dia: Dia; centavos: number;
+  meta?: string; /** Nome do investimento. */ inv?: string;
+  /** Não passou pela conta: o que já existia antes do app, rendimento ou correção. */ fora?: true;
+}
 
 export interface Cadastro {
   /** O saldo inicial é o do começo deste dia. Nada antes dele mexe no saldo. */
   inicio: Dia; saldoInicial: number; reservaInicial: number;
   cartoes: Cartao[]; regras: Regra[]; compras: Compra[]; extras: Extra[];
-  investimentos: { dia: Dia; centavos: number }[];
+  /** Valor total de cada investimento, informado à mão em cada dia. */
+  investimentos: { dia: Dia; centavos: number; nome?: string }[];
+  metas: Meta[]; guardados: Guardado[];
+  /** Uma marca por linha de extrato já importada, para o mesmo arquivo nunca duplicar nada. */ importados: string[];
   /** Diferenças entre o saldo do app e o do banco, com sinal. */
-  ajustes: { id: string; dia: Dia; centavos: number }[];
+  ajustes: { id: string; dia: Dia; centavos: number; desc?: string }[];
 }
 
 export function diaDaRegra(q: Quando, mes: Dia): Dia {
@@ -52,7 +66,7 @@ export function ocorrencias(r: Regra, ate: Dia): Lancamento[] {
     const centavos = Math.min(so?.centavos ?? valorNoMes(r, mes), resta), dia = so?.dia ?? normal;
     if (centavos <= 0) continue;
     resta -= centavos;
-    if (dia <= ate) saida.push({ id: `${r.id}:${mes}`, origem: r.id, dia, centavos, desc: r.desc, tipo: r.tipo, via: r.via ?? 'conta', cartao: r.cartao, cat: r.cat ?? 'Outros' });
+    if (dia <= ate) saida.push({ id: `${r.id}:${mes}`, origem: r.id, dia, centavos, desc: r.desc, tipo: r.tipo, via: r.via ?? 'conta', cartao: r.cartao, cat: r.cat ?? 'Outros', ...(r.meta ? { meta: r.meta } : {}) });
   }
   return saida;
 }
@@ -85,19 +99,19 @@ export const proxima = (r: Regra, depois: Dia): Lancamento | null =>
 
 /** Uma compra vira um lançamento por parcela. */
 export const parcelas = (c: Compra): Lancamento[] => dividir(c.centavos, c.vezes).map((centavos, k) => ({
-  id: `${c.id}-${k}`, origem: c.id, dia: somaMeses(c.dia, k), compra: c.dia, centavos, desc: c.desc, tipo: 'gasto', via: c.via, cartao: c.cartao, cat: c.cat,
+  id: `${c.id}-${k}`, origem: c.id, dia: somaMeses(c.dia, k), compra: c.dia, centavos, desc: c.desc, tipo: 'gasto', via: c.via, cartao: c.cartao, cat: c.cat, ...(c.fatura !== undefined ? { fatura: c.fatura } : {}),
   ...(c.vezes > 1 ? { parcela: [k + 1, c.vezes] as [number, number] } : {}),
 }));
 
 export function expandir(c: Cadastro, ate: Dia): Dados {
   const recebido = c.extras.filter(x => x.recebidoEm !== undefined);
   return {
-    inicio: c.inicio, saldoInicial: c.saldoInicial, reservaInicial: c.reservaInicial, cartoes: c.cartoes, ajustes: c.ajustes, investimentos: c.investimentos,
+    inicio: c.inicio, saldoInicial: c.saldoInicial, reservaInicial: c.reservaInicial, cartoes: c.cartoes, ajustes: c.ajustes, investimentos: c.investimentos, guardados: c.guardados.map(g => ({ ...g, nome: c.metas.find(m => m.id === g.meta)?.nome ?? g.inv ?? 'Reserva' })),
     lancamentos: [
       ...c.regras.flatMap(r => ocorrencias(r, ate)), ...c.compras.flatMap(parcelas),
       ...recebido.map((x): Lancamento => ({ id: x.id, origem: x.id, dia: x.recebidoEm!, centavos: x.centavos, desc: x.desc, tipo: 'extra', via: 'conta', cat: 'Outros' })),
       // O acerto não é uma compra: entra na fatura, mas não nos gastos do Painel.
-      ...c.cartoes.flatMap(k => (k.acertos ?? []).map((x): Lancamento => ({ id: x.id, dia: x.dia, centavos: x.centavos, desc: 'Acerto com o banco', tipo: 'conta', via: 'cartao', cartao: k.id, cat: 'Outros' }))),
+      ...c.cartoes.flatMap(k => (k.acertos ?? []).map((x): Lancamento => ({ id: x.id, dia: x.dia, centavos: x.centavos, desc: x.desc ?? 'Acerto com o banco', tipo: 'conta', via: 'cartao', cartao: k.id, cat: 'Outros' }))),
     ],
     previstos: c.extras.filter(x => x.recebidoEm === undefined).map(({ id, dia, centavos, desc }) => ({ id, dia, centavos, desc })).sort((a, b) => a.dia - b.dia),
   };

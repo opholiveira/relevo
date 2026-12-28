@@ -13,10 +13,11 @@ export interface Lido {
 const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const PALAVRAS: [Categoria, RegExp][] = [
-  ['Mercado', /\b(mercado|supermercado|feira|hortifruti|acougue|sacolao)\b/],
-  ['Restaurantes', /\b(restaurante|almoco|jantar|lanche|padaria|cafe|ifood|pizza|hamburguer|bar|cerveja|marmita)\b/],
-  ['Transporte', /\b(uber|99|taxi|onibus|metro|gasolina|posto|combustivel|estacionamento|pedagio|oficina)\b/],
-  ['Lazer', /\b(cinema|show|streaming|netflix|spotify|jogo|viagem|livro|teatro)\b/],
+  ['Compras', /\bmercado ?(livre|pago)|mercadolivre|\b(amazon|shopee|shein|aliexpress|magalu|magazine luiza|renner|riachuelo|c&a|americanas|casas bahia|decathlon|centauro|leroy|kabum)/],
+  ['Mercado', /\b(mercado|supermercado|supermercados|supermerc|mercearia|feira|hortifruti|acougue|sacolao|atacadao|atacadista|assai|carrefour|pao de acucar|zaffari|condor|angeloni|giassi|komprao|bistek)\b/],
+  ['Restaurantes', /\b(restaurante|almoco|jantar|lanche|padaria|panificadora|confeitaria|cafeteria|cafe|ifood|ifd|rappi|lanchonete|churrascaria|pizzaria|sorveteria|burger|mcdonalds|pizza|hamburguer|bar|cerveja|marmita)\b/],
+  ['Transporte', /\b(uber|99app|99 ?pop|99|taxi|ipiranga|shell|sem parar|onibus|metro|gasolina|posto|combustivel|estacionamento|pedagio|oficina)\b/],
+  ['Lazer', /\b(cinema|show|streaming|netflix|spotify|disney|hbo|prime video|youtube|ingresso|steam|jogo|viagem|livro|teatro)\b/],
   ['Compras', /\b(tenis|roupa|camisa|calca|sapato|notebook|celular|fone|presente|loja|monitor)\b/],
 ];
 export function categoriaDe(texto: string): Categoria {
@@ -25,10 +26,10 @@ export function categoriaDe(texto: string): Categoria {
 }
 
 /** O que a pessoa já corrigiu, pela descrição sem acento. */
-export type Aprendido = Record<string, { cat?: Categoria; via?: Lido['via'] }>;
+export type Aprendido = Record<string, { cat?: Categoria; via?: Lido['via']; /** Conta ou salário que tem este nome no extrato. */ regra?: string }>;
 export const chaveDe = (desc: string) => semAcento(desc).trim().replace(/\s+/g, ' ');
 
-function lembrar(a: Aprendido, desc: string) {
+export function lembrar(a: Aprendido, desc: string) {
   const t = chaveDe(desc);
   if (Object.hasOwn(a, t)) return a[t];
   // "Padaria" corrigida vale também para "padaria da esquina".

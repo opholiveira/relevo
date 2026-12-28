@@ -32,6 +32,7 @@ export function Adicionar() {
       { nome: 'Cartão de crédito', nota: 'Fechamento, vencimento e limite', tocar: vai({ k: 'cartao' }) },
       { nome: 'Parcelas que já começaram', nota: 'Uma compra antiga que você ainda paga', tocar: vai(tem ? { k: 'andamento' } : { k: 'cartao', segue: { k: 'andamento' } }) },
       { nome: 'Salário ou adiantamento', nota: 'Outro pagamento que cai todo mês', tocar: vai({ k: 'regra', tipo: 'salario' }) },
+      { nome: 'Meta', nota: 'Quanto custa e quanto guardar por mês', tocar: vai({ k: 'meta' }) },
     ]} />
     <p class="nota">Uma compra nova parcelada você escreve na tela Agora, por exemplo tênis 600 cartão 6x.</p>
   </Folha>;
