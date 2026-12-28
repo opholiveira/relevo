@@ -1,24 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { dadosFicticios } from '../demo/dados';
+import { cadastroFicticio } from '../demo/dados';
 import { hojeLocal } from '../regras/datas';
 import { brl } from '../regras/dinheiro';
 import type { Lido } from '../regras/interpretar';
-import { montar, type Lancamento } from '../regras/modelo';
+import { calcular } from '../regras/cadastro';
 import { Agora } from './Agora';
 import { Icone } from './icones';
-import { Lancar, paraLancamentos } from './Lancar';
+import { Lancar } from './Lancar';
 import { Painel } from './Painel';
 
 export function App() {
   const [hoje, setHoje] = useState(hojeLocal), [aba, setAba] = useState<'agora' | 'painel'>('agora');
-  const [novos, setNovos] = useState<Lancamento[][]>([]), [recado, setRecado] = useState<string | null>(null), relogio = useRef(0), n = useRef(0);
+  const [novos, setNovos] = useState<(Lido & { id: string })[]>([]), [recado, setRecado] = useState<string | null>(null), relogio = useRef(0), n = useRef(0);
   // O app pode ficar aberto de um dia para o outro.
   useEffect(() => { const v = () => setHoje(hojeLocal()); document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v); }, []);
-  const base = useMemo(() => dadosFicticios(hoje), [hoje]);
-  const estado = useMemo(() => montar({ ...base, lancamentos: [...base.lancamentos, ...novos.flat()] }, hoje), [base, novos, hoje]);
+  const base = useMemo(() => cadastroFicticio(hoje), [hoje]);
+  const estado = useMemo(() => calcular({
+    ...base,
+    compras: [...base.compras, ...novos.filter(l => l.tipo === 'gasto')],
+    extras: [...base.extras, ...novos.filter(l => l.tipo === 'extra').map(l => ({ ...l, recebidoEm: l.dia }))],
+  }, hoje), [base, novos, hoje]);
   const mostra = (t: string | null) => { clearTimeout(relogio.current); setRecado(t); if (t) relogio.current = window.setTimeout(() => setRecado(null), 6000); };
   const salvar = (l: Lido) => {
-    setNovos(v => [...v, paraLancamentos(l, `n${n.current++}`)]);
+    setNovos(v => [...v, { ...l, id: `n${n.current++}` }]);
     mostra(`${l.tipo === 'extra' ? 'Entrada salva' : 'Gasto salvo'}: ${l.desc}, R$ ${brl(l.centavos)}`);
   };
   const desfazer = () => { setNovos(v => v.slice(0, -1)); mostra(null); };

@@ -43,14 +43,17 @@ export function feriado(n: Dia): boolean {
   return FIXOS.has(`${p.m}-${p.d}`) || n === pascoa(p.a) - 2;
 }
 
-/** N-ésimo dia útil do mês, de segunda a sexta, sem feriados nacionais. */
+/** N-ésimo dia útil do mês, de segunda a sexta, sem feriados nacionais. Se o mês não tiver tantos, o último. */
 export function diaUtil(a: number, m: number, n: number): Dia {
-  let d = dia(a, m, 1), falta = n;
-  for (;;) {
+  const fim = noMes(a, m, 31);
+  let falta = n, ultimo = fim;
+  for (let d = noMes(a, m, 1); d <= fim; d++) {
     const s = partes(d).sem;
-    if (s !== 0 && s !== 6 && !feriado(d) && --falta === 0) return d;
-    d++;
+    if (s === 0 || s === 6 || feriado(d)) continue;
+    ultimo = d;
+    if (--falta === 0) break;
   }
+  return ultimo;
 }
 
 export function porExtenso(n: Dia): string {

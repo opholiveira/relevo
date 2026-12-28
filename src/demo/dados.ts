@@ -1,7 +1,7 @@
 /** Pessoa fictícia. Nada aqui vem de dados reais, e nada aqui é gravado no aparelho. */
-import { diaUtil, inicioDoMes, noMes, partes, somaMeses, type Dia } from '../regras/datas';
-import { dividir } from '../regras/dinheiro';
-import type { Categoria, Dados, Lancamento } from '../regras/modelo';
+import { inicioDoMes, noMes, partes, somaMeses, type Dia } from '../regras/datas';
+import type { Cadastro, Compra, Regra } from '../regras/cadastro';
+import type { Categoria } from '../regras/modelo';
 
 const LOJAS: [Categoria, string, number, number, number][] = [
   // categoria, nome, de, até (reais), peso
@@ -12,41 +12,32 @@ const LOJAS: [Categoria, string, number, number, number][] = [
   ['Outros', 'Farmácia', 18, 72, 2], ['Outros', 'Barbeiro', 45, 45, 1], ['Outros', 'Papelaria', 9, 28, 1],
 ];
 
-export function dadosFicticios(hoje: Dia): Dados {
+export function cadastroFicticio(hoje: Dia): Cadastro {
   let semente = 20270314;
   const sorte = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
-  const inicio = somaMeses(inicioDoMes(hoje), -6);
-  const ls: Lancamento[] = [];
-  let n = 0;
-  const add = (l: Omit<Lancamento, 'id'>) => ls.push({ id: `f${n++}`, ...l });
-  const mes = (i: number) => { const p = partes(somaMeses(inicio, i)); return [p.a, p.m] as const; };
-
-  for (let i = 0; i <= 8; i++) {
-    const [a, m] = mes(i);
-    const pago = diaUtil(a, m, 5);
-    const conta = (d: number, desc: string, centavos: number) =>
-      add({ dia: noMes(a, m, d), centavos, desc, tipo: 'conta', via: 'conta', cat: 'Outros' });
-    add({ dia: pago, centavos: 420000, desc: 'Salário', tipo: 'salario', via: 'conta', cat: 'Outros' });
-    add({ dia: pago + 1, centavos: 40000, desc: 'Reserva', tipo: 'meta', via: 'conta', cat: 'Outros' });
-    conta(10, 'Aluguel', 145000);
-    conta(12, 'Luz', [13840, 12690, 14210, 15130, 17480, 18920, 18260, 17500, 17500][i]);
-    conta(15, 'Internet', 9990);
-    conta(20, 'Celular', 4990);
-    add({ dia: noMes(a, m, 8), centavos: 3990, desc: 'Streaming', tipo: 'gasto', via: 'cartao', cat: 'Lazer' });
-  }
-
-  const parcelar = (i: number, d: number, desc: string, total: number, vezes: number) => {
-    const [a, m] = mes(i), compra = noMes(a, m, d);
-    dividir(total, vezes).forEach((centavos, k) =>
-      add({ dia: somaMeses(compra, k), centavos, desc, tipo: 'gasto', via: 'cartao', cat: 'Compras', parcela: [k + 1, vezes] }));
-  };
-  parcelar(1, 21, 'Notebook', 289900, 10);
-  parcelar(3, 6, 'Tênis', 47990, 4);
-  parcelar(4, 18, 'Cadeira', 65900, 5);
+  const inicio = somaMeses(inicioDoMes(hoje), -6), mes = (i: number) => somaMeses(inicio, i);
+  const noDia = (i: number, d: number) => { const p = partes(mes(i)); return noMes(p.a, p.m, d); };
+  const compras: Compra[] = [];
+  const comprar = (dia: Dia, desc: string, centavos: number, cat: Categoria, via: Compra['via'], vezes = 1) =>
+    compras.push({ id: `f${compras.length}`, dia, desc, centavos, cat, via, vezes });
+  const todoMes = (id: string, desc: string, tipo: Regra['tipo'], quando: Regra['quando'], centavos: number, mais: Partial<Regra> = {}): Regra =>
+    ({ id, desc, tipo, quando, desde: inicio, valores: [{ mes: inicio, centavos }], ...mais });
+  const LUZ = [13840, 12690, 14210, 15130, 17480, 18920, 18260];
+  const regras = [
+    todoMes('salario', 'Salário', 'salario', { tipo: 'util', n: 5 }, 420000),
+    todoMes('reserva', 'Reserva', 'meta', { tipo: 'dia', n: 11 }, 40000),
+    todoMes('aluguel', 'Aluguel', 'conta', { tipo: 'dia', n: 10 }, 145000),
+    todoMes('luz', 'Luz', 'conta', { tipo: 'dia', n: 12 }, 17500, { so: Object.fromEntries(LUZ.map((centavos, i) => [mes(i), { centavos }])) }),
+    todoMes('internet', 'Internet', 'conta', { tipo: 'dia', n: 15 }, 9990),
+    todoMes('celular', 'Celular', 'conta', { tipo: 'dia', n: 20 }, 4990),
+    todoMes('streaming', 'Streaming', 'conta', { tipo: 'dia', n: 8 }, 3990, { via: 'cartao', cat: 'Lazer' }),
+  ];
+  comprar(noDia(1, 21), 'Notebook', 289900, 'Compras', 'cartao', 10);
+  comprar(noDia(3, 6), 'Tênis', 47990, 'Compras', 'cartao', 4);
+  comprar(noDia(4, 18), 'Cadeira', 65900, 'Compras', 'cartao', 5);
 
   // O mês apertado: o carro quebrou.
-  const [aa, am] = mes(4);
-  add({ dia: noMes(aa, am, 13), centavos: 98000, desc: 'Conserto do carro', tipo: 'gasto', via: 'conta', cat: 'Transporte' });
+  comprar(noDia(4, 13), 'Conserto do carro', 98000, 'Transporte', 'conta');
 
   const pesos = LOJAS.reduce((s, l) => s + l[4], 0);
   for (let d = inicio; d <= hoje; d++) {
@@ -57,14 +48,15 @@ export function dadosFicticios(hoje: Dia): Dados {
       let alvo = sorte() * pesos, j = 0;
       while ((alvo -= LOJAS[j][4]) > 0) j++;
       const [cat, desc, de, ate] = LOJAS[j];
-      add({ dia: d, centavos: Math.round((de + sorte() * (ate - de)) * 10) * 10 - (sorte() < .4 ? 10 : 0), desc, tipo: 'gasto', via: sorte() < .14 ? 'cartao' : 'conta', cat });
+      const centavos = Math.round((de + sorte() * (ate - de)) * 10) * 10 - (sorte() < .4 ? 10 : 0);
+      comprar(d, desc, centavos, cat, sorte() < .14 ? 'cartao' : 'conta');
     }
   }
-  const [ea, em] = mes(5);
-  add({ dia: noMes(ea, em, 19), centavos: 35000, desc: 'Venda do violão', tipo: 'extra', via: 'conta', cat: 'Outros' });
-
+  const venda = noDia(5, 19);
   return {
-    inicio, saldoInicial: 98000, minimo: 30000, cartao: { fecha: 10, vence: 17 }, reservaInicial: 620000,
-    investimentos: [812000, 821500, 846000, 839500, 858000, 881000, 894500], lancamentos: ls,
+    inicio, saldoInicial: 98000, minimo: 30000, reservaInicial: 620000, regras, compras,
+    cartoes: [{ id: 'cartao', nome: 'Cartão', limite: 600000, fecha: 10, vence: 17 }],
+    extras: [{ id: 'violao', dia: venda, centavos: 35000, desc: 'Venda do violão', recebidoEm: venda }],
+    investimentos: [812000, 821500, 846000, 839500, 858000, 881000, 894500].map((centavos, i) => ({ dia: mes(i), centavos })),
   };
 }

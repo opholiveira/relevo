@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { dadosFicticios } from '../src/demo/dados';
+import { cadastroFicticio } from '../src/demo/dados';
+import { calcular, type Compra } from '../src/regras/cadastro';
 import { dia, partes } from '../src/regras/datas';
 import * as frases from '../src/regras/frases';
-import { gastos, meses, montar, resumo, saldoEm, type Lancamento } from '../src/regras/modelo';
+import { gastos, meses, resumo, saldoEm } from '../src/regras/modelo';
 
 const HOJES = [dia(2026, 12, 28), dia(2027, 1, 1), dia(2027, 3, 31), dia(2027, 8, 14)];
 
 describe.each(HOJES)('dados fictícios em %i', hoje => {
-  const e = montar(dadosFicticios(hoje), hoje);
-  it('são sempre os mesmos', () => expect(dadosFicticios(hoje)).toEqual(dadosFicticios(hoje)));
+  const e = calcular(cadastroFicticio(hoje), hoje);
+  it('são sempre os mesmos', () => expect(cadastroFicticio(hoje)).toEqual(cadastroFicticio(hoje)));
   it('têm 6 meses de histórico e uma compra em 10x', () => {
     expect(meses(e)).toHaveLength(7);
     const n = e.dados.lancamentos.filter(l => l.desc === 'Notebook');
@@ -42,9 +43,9 @@ describe.each(HOJES)('dados fictícios em %i', hoje => {
 });
 
 describe('gastar hoje', () => {
-  const hoje = dia(2027, 3, 14), d = dadosFicticios(hoje), antes = montar(d, hoje);
-  const com = (l: Partial<Lancamento>) => montar({ ...d, lancamentos: [...d.lancamentos,
-    { id: 'x', dia: hoje, centavos: 3000, desc: 'Mercado', tipo: 'gasto', via: 'conta', cat: 'Mercado', ...l } as Lancamento] }, hoje);
+  const hoje = dia(2027, 3, 14), d = cadastroFicticio(hoje), antes = calcular(d, hoje);
+  const com = (c: Partial<Compra>) => calcular({ ...d, compras: [...d.compras,
+    { id: 'x', dia: hoje, centavos: 3000, desc: 'Mercado', via: 'conta', cat: 'Mercado', vezes: 1, ...c }] }, hoje);
   it('no débito, desconta uma vez do limite e do saldo', () => {
     const e = com({});
     expect(e.livre.limite).toBe(antes.livre.limite);
@@ -61,7 +62,7 @@ describe('gastar hoje', () => {
 });
 
 describe('frases', () => {
-  const hoje = dia(2026, 12, 28), e = montar(dadosFicticios(hoje), hoje), ms = meses(e).map(m => resumo(e, m));
+  const hoje = dia(2026, 12, 28), e = calcular(cadastroFicticio(hoje), hoje), ms = meses(e).map(m => resumo(e, m));
   it('no primeiro mês não compara com um mês que não existe', () => {
     expect(frases.ritmo(ms[0], null)).toMatch(/^Você gastou R\$\s[\d.]+ em junho$/);
     expect(frases.patrimonio(ms[0])).toMatch(/^Seu patrimônio é de/);

@@ -36,7 +36,7 @@ function Detalhe({ k, sel, m, antes }: { k: Chave; sel?: string | number; m: Mes
     return <><DiasQuentes {...p} abrir={x => x !== undefined && setDia(x as number)} /><h3 class="lista-t">{porExtenso(m.chave + d)}</h3>{ls.length ? <Linhas itens={comoLinhas(ls)} /> : <p class="nota">Nenhuma compra neste dia.</p>}</>;
   }
   if (k === 'parcelas') return <><Parcelas {...p} /><Linhas itens={(m.parcelas[0]?.itens.length ? m.parcelas[0] : m.parcelas[1])?.itens.map(l => ({ nome: l.desc, nota: `parcela ${l.parcela![0]} de ${l.parcela![1]}`, valor: brl(l.centavos) })) ?? []} /></>;
-  return <><Patrimonio {...p} /><Linhas itens={[...m.patrimonio].reverse().map(x => ({ nome: nomeDoMes(x.mes), nota: x.divida ? `menos ${brl(x.divida)} de fatura em aberto` : undefined, valor: brl(frases.liquido(x)) }))} /></>;
+  return <><Patrimonio {...p} /><Linhas itens={[...m.patrimonio].reverse().map(x => ({ nome: nomeDoMes(x.mes), nota: x.divida ? `menos ${brl(x.divida)} a pagar no cartão` : undefined, valor: brl(frases.liquido(x)) }))} /></>;
 }
 
 let jaEntrou = false;

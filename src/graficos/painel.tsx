@@ -185,7 +185,7 @@ export function Patrimonio({ m, entrada, ordem, abrir, alto }: PropsGrafico) {
   const cores = ['#2A3BA8', '#4B6DF5', `url(#${uid}pt)`], nomes = ['Contas', 'Reserva', 'Investimentos'], tinta = ['#fff', '#fff', '#12132A'];
   const ult = [u.contas, u.reserva, u.investimentos];
   return <>
-    <Legenda><b>R$ {inteiro(liquido(u))}</b> {foco === null ? 'já descontadas as faturas em aberto' : `em ${nomeDoMes(u.mes)}`}</Legenda>
+    <Legenda><b>R$ {inteiro(liquido(u))}</b> {foco === null ? 'já descontado o cartão' : `em ${nomeDoMes(u.mes)}`}</Legenda>
     <svg class="g" viewBox={`0 0 ${L} ${H}`} {...toque} aria-hidden="true">
       <defs><linearGradient id={`${uid}pt`} x2="0" y2="1"><stop offset="0" stop-color="#BBA0FF" /><stop offset="1" stop-color="#8566F2" /></linearGradient></defs>
       {n > 1 ? cores.map((c, k) => <path key={k} d={area(pilha(k + 1), pilha(k))} fill={c} />)

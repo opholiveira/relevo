@@ -1,17 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { brl, dividir } from '../regras/dinheiro';
+import { brl } from '../regras/dinheiro';
 import { quando } from '../regras/frases';
-import { somaMeses, type Dia } from '../regras/datas';
+import type { Dia } from '../regras/datas';
 import { interpretar, type Lido } from '../regras/interpretar';
-import type { Lancamento } from '../regras/modelo';
 import { Icone } from './icones';
-
-export function paraLancamentos(l: Lido, id: string): Lancamento[] {
-  return dividir(l.centavos, l.vezes).map((centavos, k) => ({
-    id: `${id}-${k}`, dia: somaMeses(l.dia, k), centavos, desc: l.desc, tipo: l.tipo, via: l.via, cat: l.cat,
-    ...(l.vezes > 1 ? { parcela: [k + 1, l.vezes] as [number, number] } : {}),
-  }));
-}
 
 export function Lancar({ hoje, salvar }: { hoje: Dia; salvar: (l: Lido) => void }) {
   const [texto, setTexto] = useState(''), [foco, setFoco] = useState(false), [aviso, setAviso] = useState(false);
