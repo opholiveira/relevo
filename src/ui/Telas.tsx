@@ -9,6 +9,7 @@ import { aprender } from '../regras/interpretar';
 import { saldoEm, type Categoria } from '../regras/modelo';
 import { mudaCadastro, novoId, useAcoes, type Tela } from './acoes';
 import { Campo, Categorias, DataDe, Segmentos, Texto, textoDoValor, Valor, Vezes } from './campos';
+import { VerFechamento } from './Fechamento';
 import { Folha, Linhas } from './Folha';
 import { Acerto, Adicionar, EditarCartao, EditarRegra, EmAndamento, Forma, VerFaturas } from './FolhasCompromissos';
 
@@ -178,6 +179,7 @@ export function TelaAberta({ t, salvarLido, restaurar }: { t: Tela; salvarLido: 
     case 'saldo': return <CorrigirSaldo />;
     case 'lancamentos': return <Lancamentos />;
     case 'lancamento': return <EditarLancamento id={t.id} />;
+    case 'fechamento': return <VerFechamento mes={t.mes} />;
     case 'adicionar': return <Adicionar />;
     case 'regra': return <EditarRegra id={t.id} mes={t.mes} tipo={t.tipo} />;
     case 'faturas': return <VerFaturas id={t.id} />;

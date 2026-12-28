@@ -2,10 +2,12 @@ import { useMemo, useState } from 'preact/hooks';
 import { LinhaDoTempo } from '../graficos/LinhaDoTempo';
 import { diaDaSemana, porExtenso, type Dia } from '../regras/datas';
 import { brl, inteiro } from '../regras/dinheiro';
+import { paraFechar } from '../regras/fechamento';
 import { quando } from '../regras/frases';
 import { saldoEm, type Estado, type Evento } from '../regras/modelo';
 import { mudaCadastro, useAcoes } from './acoes';
 import { Icone } from './icones';
+import { Oferta } from './Fechamento';
 import { diasSemBackup } from './Telas';
 
 /** Enquanto o dedo anda, cada algarismo fica em uma casa fixa e o número não treme. */
@@ -57,7 +59,7 @@ export function Agora({ e }: { e: Estado }) {
     setAberto(grande && d !== e.hoje ? grande.id : null);
   };
   const passo = (n: number) => muda(Math.max(e.inicio, Math.min(e.fim, dia + n)), false);
-  const saldo = saldoEm(e, dia), falta = eHoje && e.falta, atraso = !exemplo && diasSemBackup(doc, e.hoje) >= 7;
+  const saldo = saldoEm(e, dia), falta = eHoje && e.falta, fecha = eHoje ? paraFechar(e, doc.fechado) : null, atraso = !exemplo && diasSemBackup(doc, e.hoje) >= 7;
 
   return <div class="tela agora">
     <header class="topo"><h1>{eHoje ? `Hoje, ${porExtenso(dia)}` : <>{diaDaSemana(dia).slice(0, 3)}, {porExtenso(dia)}</>}</h1>
@@ -72,6 +74,7 @@ export function Agora({ e }: { e: Estado }) {
     <LinhaDoTempo e={e} dia={dia} aoMudar={muda} />
     <label class="so-leitor">Dia da linha do tempo
       <input type="range" min={e.inicio} max={e.fim} value={dia} aria-valuetext={`${porExtenso(dia)}, saldo de R$ ${inteiro(saldo)}`} onInput={ev => muda(+ev.currentTarget.value, false)} /></label>
+    {fecha !== null && <Oferta mes={fecha} dispensar />}
     <section class="cartao eventos">{titulo && <p class="nada">{titulo}</p>}
       {lista.length ? <ul>{lista.map(v => <LinhaEvento key={v.id} v={v} hoje={e.hoje} aberto={aberto === v.id} alternar={() => setAberto(aberto === v.id ? null : v.id)} />)}</ul> : eHoje && <p class="nada">Escreva um gasto no campo abaixo, por exemplo mercado 80.</p>}</section>
     {eHoje && atraso && <button class="lembrete" onClick={() => abrir({ k: 'backup' })}>{doc.ultimoBackup === null ? 'Você ainda não fez backup.' : `Último backup há ${diasSemBackup(doc, e.hoje)} dias.`} <b>Fazer agora</b></button>}

@@ -1,25 +1,28 @@
 import { fimDoMes, nomeDoMes, partes, porExtenso, somaMeses, type Dia } from './datas';
 import { inteiro } from './dinheiro';
-import type { Mes } from './modelo';
+import { agrupar, type Mes } from './modelo';
 
 const r = (c: number) => `R$\u00a0${inteiro(c)}`;
 const acumulado = (m: Mes, ate: number) => m.porDia.slice(0, ate).reduce((a, b) => a + b, 0);
 
 export function salario(m: Mes): string {
-  if (!m.entrou) return `Nada entrou em ${m.nome}${m.atual ? ' até agora' : ''}`;
-  if (m.sobra < 0) return m.atual ? `Vão faltar ${r(-m.sobra)} no mês` : `Saíram ${r(-m.sobra)} a mais do que entrou`;
-  return `De ${r(m.entrou)}, ${m.atual ? 'devem sobrar' : 'sobraram'} ${r(m.sobra)}`;
+  // O mês atual já conta o que está marcado até o fim dele, mas não os gastos que ainda vão acontecer.
+  if (!m.entrou) return m.sobra ? `${m.completo ? `Em ${m.nome}` : `Desde o dia ${m.desde + 1}`}, ${m.atual ? 'saem' : 'saíram'} ${r(-m.sobra)} e nada ${m.atual ? 'entra' : 'entrou'}` : `Nada entrou nem saiu em ${m.nome}`;
+  if (m.sobra < 0) return m.atual ? `Em ${m.nome}, saem ${r(-m.sobra)} a mais do que entra` : `Saíram ${r(-m.sobra)} a mais do que entrou`;
+  return `De ${r(m.entrou)}, ${m.atual ? 'restam' : 'sobraram'} ${r(m.sobra)}`;
 }
 export function ritmo(m: Mes, antes: Mes | null): string {
   if (!m.total) return `Nenhum gasto em ${m.nome}`;
-  if (!antes?.total) return `Você gastou ${r(m.total)} em ${m.nome}`;
+  // Um mês que começou pela metade não serve de comparação.
+  if (!antes?.total || !antes.completo) return `Você gastou ${r(m.total)} em ${m.nome}`;
   const dif = m.total - acumulado(antes, m.atual ? m.ate : antes.diasNoMes);
   if (Math.abs(dif) < 100) return `Você gastou o mesmo que em ${antes.nome}`;
   return `Você gastou ${r(Math.abs(dif))} a\u00a0${dif > 0 ? 'mais' : 'menos'} que em ${antes.nome}`;
 }
 export function categorias(m: Mes): string {
-  const [c, v] = Object.entries(m.categorias).sort((a, b) => b[1] - a[1])[0];
-  return m.total ? `${Math.round(v / m.total * 100)}% dos gastos foram em ${c === 'Outros' ? 'outras coisas' : c.toLowerCase()}` : `Nenhum gasto em ${m.nome}`;
+  const [c, v] = Object.entries(agrupar(m)).sort((a, b) => b[1] - a[1])[0];
+  const p = Math.round(v / m.total * 100);
+  return m.total ? `${p === 100 ? 'Todos os' : `${p}% dos`} gastos foram em ${c === 'Outros' ? 'outras coisas' : c.toLowerCase()}` : `Nenhum gasto em ${m.nome}`;
 }
 export function diasQuentes(m: Mes): string {
   const maior = Math.max(...m.comprasPorDia);
@@ -27,11 +30,12 @@ export function diasQuentes(m: Mes): string {
 }
 export function parcelas(m: Mes): string {
   const u = m.parcelas[m.parcelas.length - 1];
-  return u ? `As parcelas acabam em ${nomeDoMes(u.mes)}` : 'Nenhuma parcela pela frente';
+  return u ? `As parcelas acabam em ${nomeDoMes(u.mes)}${u.mes >= somaMeses(m.chave, 12) ? ` de ${partes(u.mes).a}` : ''}` : 'Nenhuma parcela pela frente';
 }
 export const liquido = (p: Mes['patrimonio'][number]) => p.contas + p.reserva + p.investimentos - p.divida;
 export function patrimonio(m: Mes): string {
   const p = m.patrimonio, fim = p[p.length - 1];
+  if (liquido(fim) < 0) return `Você deve ${r(-liquido(fim))} a mais do que tem`;
   if (p.length < 2) return `Seu patrimônio é de ${r(liquido(fim))}`;
   const dif = liquido(fim) - liquido(p[0]);
   return `Seu patrimônio ${dif < 0 ? 'caiu' : 'subiu'} ${r(Math.abs(dif))} desde ${nomeDoMes(p[0].mes)}`;

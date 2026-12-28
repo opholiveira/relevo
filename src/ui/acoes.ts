@@ -8,7 +8,7 @@ import type { Lido } from '../regras/interpretar';
 export type Tela =
   | { k: 'ajustes' } | { k: 'saldo' } | { k: 'lancamentos' } | { k: 'lancamento'; id: string }
   | { k: 'adicionar' } | { k: 'regra'; id?: string; mes?: Dia; tipo?: 'salario' | 'conta' } | { k: 'faturas'; id: string } | { k: 'acerto'; id: string; vence: Dia } | { k: 'andamento' }
-  | { k: 'cartao'; id?: string; depois?: Lido; /** O que abrir depois de salvar. */ segue?: Tela } | { k: 'backup' } | { k: 'restaurar' };
+  | { k: 'cartao'; id?: string; depois?: Lido; /** O que abrir depois de salvar. */ segue?: Tela } | { k: 'fechamento'; mes: Dia } | { k: 'backup' } | { k: 'restaurar' };
 
 export interface Acoes {
   doc: Documento; estado: Estado; hoje: Dia; exemplo: boolean;

@@ -4,7 +4,7 @@ import type { Dia } from '../regras/datas';
 import type { Aprendido } from '../regras/interpretar';
 
 export const VERSAO = 1;
-export interface Documento { versao: number; cadastro: Cadastro; aprendido: Aprendido; ultimoBackup: Dia | null }
+export interface Documento { versao: number; cadastro: Cadastro; aprendido: Aprendido; ultimoBackup: Dia | null; /** Último mês cujo fechamento foi visto ou dispensado. */ fechado?: Dia }
 
 export class DadosInvalidos extends Error {}
 export class VersaoNova extends Error {}
@@ -59,6 +59,7 @@ function validar(d: any): asserts d is Documento {
   lista(c.investimentos, 'investimentos', x => { int(x.dia, 'investimentos'); int(x.centavos, 'investimentos'); });
   obj(d.aprendido, 'aprendido');
   for (const v of Object.values<any>(d.aprendido)) { obj(v, 'aprendido'); if (v.cat !== undefined) um(v.cat, CATS, 'aprendido'); if (v.via !== undefined) um(v.via, VIAS, 'aprendido'); }
+  if (d.fechado !== undefined) int(d.fechado, 'fechado');
   if (d.ultimoBackup !== null) int(d.ultimoBackup, 'ultimoBackup');
 }
 export const comCadastro = (cadastro: Cadastro): Documento => ({ versao: VERSAO, cadastro, aprendido: {}, ultimoBackup: null });

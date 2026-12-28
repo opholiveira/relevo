@@ -130,6 +130,10 @@ export interface Mes {
   chave: Dia; nome: string; atual: boolean; diasNoMes: number;
   /** Até que dia do mês há dados. */
   ate: number;
+  /** Dias do começo do mês sem informação, porque o app ainda não era usado. */
+  desde: number;
+  /** O app acompanhou o mês desde o dia 1º. Só um mês assim serve de comparação. */
+  completo: boolean;
   entrou: number; contas: number; debito: number; cartao: number; metas: number; sobra: number;
   porDia: number[];
   /** Só o que foi comprado no dia: parcelas de compras antigas não contam. */
@@ -145,10 +149,17 @@ export function meses(e: Estado): Dia[] {
   return r;
 }
 
+/** Categorias com menos de 5% entram em "Outros". */
+export function agrupar(m: Pick<Mes, 'categorias' | 'total'>) {
+  const c = { ...m.categorias };
+  for (const n of CATEGORIAS) if (n !== 'Outros' && c[n] < m.total * .05) { c.Outros += c[n]; c[n] = 0; }
+  return c;
+}
+
 export function resumo(e: Estado, chave: Dia): Mes {
   const fim = fimDoMes(chave), atual = fim >= e.hoje, limite = Math.min(fim, e.hoje);
   const doMes = e.eventos.filter(x => x.dia >= chave && x.dia <= fim);
-  const saiu = (t: Evento['tipo']) => -soma(doMes.filter(x => x.tipo === t));
+  const saiu = (t: Evento['tipo']) => 0 - soma(doMes.filter(x => x.tipo === t));
   const entrou = soma(doMes.filter(x => x.tipo === 'salario' || x.tipo === 'extra'));
   const contas = saiu('conta'), debito = saiu('gasto'), cartao = saiu('fatura'), metas = saiu('meta');
   const lista = gastos(e, chave, limite).sort((a, b) => a.dia - b.dia);
@@ -160,17 +171,18 @@ export function resumo(e: Estado, chave: Dia): Mes {
   // Só as compras que já existiam naquele mês. Cada parcela aparece no mês em que a fatura é paga.
   const parcelas: Mes['parcelas'] = [];
   const parceladas = e.dados.lancamentos.filter(l => l.parcela && diaDaCompra(l) <= limite);
-  for (let i = 0; i < 12; i++) {
-    const m = somaMeses(chave, i), itens = parceladas.filter(l => { const s = saiEm(e.dados, l); return s >= m && s <= fimDoMes(m); });
+  const ultima = Math.max(0, ...parceladas.map(l => saiEm(e.dados, l)));
+  for (let m = chave; m <= ultima; m = somaMeses(m, 1)) {
+    const itens = parceladas.filter(l => { const s = saiEm(e.dados, l); return s >= m && s <= fimDoMes(m); });
     parcelas.push({ mes: m, centavos: soma(itens), itens });
   }
   while (parcelas.length && parcelas[parcelas.length - 1].centavos === 0) parcelas.pop();
   while (parcelas.length && parcelas[0].centavos === 0) parcelas.shift();
 
-  const todos = meses(e), k = todos.indexOf(chave);
-  const patrimonio = todos.slice(0, k + 1).map(m => ({ mes: m, ...patrimonioEm(e, Math.min(fimDoMes(m), e.hoje)) }));
+  // Um ano basta para ver o caminho, e o cálculo não cresce com o tempo de uso.
+  const patrimonio = meses(e).filter(m => m <= chave).slice(-12).map(m => ({ mes: m, ...patrimonioEm(e, Math.min(fimDoMes(m), e.hoje)) }));
   return {
-    chave, nome: nomeDoMes(chave), atual, diasNoMes: porDia.length, ate: partes(limite).d, entrou, contas, debito, cartao, metas,
+    chave, nome: nomeDoMes(chave), atual, diasNoMes: porDia.length, ate: partes(limite).d, desde: Math.max(0, Math.min(e.inicio, lista[0]?.dia ?? e.inicio) - chave), completo: e.inicio <= chave, entrou, contas, debito, cartao, metas,
     sobra: entrou - contas - debito - cartao - metas, porDia, comprasPorDia, lista, categorias, total: soma(lista), parcelas, patrimonio,
   };
 }
