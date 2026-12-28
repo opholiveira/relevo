@@ -1,0 +1,8 @@
+node_modules
+dist
+.DS_Store
+# Dados pessoais nunca entram no repositorio
+*.ofx
+*.csv
+*.pdf
+*.relevo
