@@ -21,7 +21,7 @@ function LinhaEvento({ v, hoje, aberto, alternar }: { v: Item; hoje: Dia; aberto
   const { abrir, muda } = useAcoes(), varios = v.itens.length > 1, sobe = v.centavos > 0, l = v.itens[0], origem = l?.origem;
   const recebi = () => muda(mudaCadastro(c => ({ extras: c.extras.map(x => x.id === v.id ? { ...x, recebidoEm: hoje } : x) })), `${v.nome} entrou no saldo`);
   const edita = v.previsto || v.tipo === 'extra' ? () => abrir({ k: 'lancamento', id: origem ?? v.id }) : v.tipo === 'gasto' ? () => abrir({ k: 'lancamento', id: origem! })
-    : v.tipo === 'salario' ? () => abrir({ k: 'pagamento', id: origem!, mes: +l.id.split(':').pop()! }) : null;
+    : v.tipo === 'salario' || v.tipo === 'conta' || v.tipo === 'meta' ? () => abrir({ k: 'regra', id: origem!, mes: +l.id.split(':').pop()! }) : null;
   const data = quando(v.dia, hoje) === porExtenso(v.dia) ? `${diaDaSemana(v.dia)}, ${porExtenso(v.dia)}` : `${quando(v.dia, hoje)}, ${diaDaSemana(v.dia)}`;
   return <li>
     <button class={`evento${v.previsto ? ' previsto' : ''}`} onClick={alternar} aria-expanded={aberto}>

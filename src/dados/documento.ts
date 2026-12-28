@@ -41,7 +41,10 @@ function validar(d: any): asserts d is Documento {
   const mais = (v: unknown, o: string) => { int(v, o); exige((v as number) > 0, o); };
   const c = d.cadastro;
   obj(c, 'cadastro'); int(c.inicio, 'inicio'); int(c.saldoInicial, 'saldoInicial'); int(c.reservaInicial, 'reservaInicial');
-  lista(c.cartoes, 'cartoes', x => { id(x, 'cartoes'); txt(x.nome, 'cartoes'); int(x.limite, 'cartoes'); for (const n of [x.fecha, x.vence]) { int(n, 'cartoes'); exige(n >= 1 && n <= 31, 'cartoes'); } });
+  lista(c.cartoes, 'cartoes', x => { id(x, 'cartoes'); txt(x.nome, 'cartoes'); int(x.limite, 'cartoes'); for (const n of [x.fecha, x.vence]) { int(n, 'cartoes'); exige(n >= 1 && n <= 31, 'cartoes'); }
+    if (x.encerrado !== undefined) exige(typeof x.encerrado === 'boolean', 'cartoes');
+    if (x.acertos !== undefined) lista(x.acertos, 'acertos', a => { id(a, 'acertos'); int(a.dia, 'acertos'); int(a.centavos, 'acertos'); });
+  });
   lista(c.regras, 'regras', x => {
     id(x, 'regras'); txt(x.desc, 'regras'); um(x.tipo, ['salario', 'conta', 'meta'], 'regras'); int(x.desde, 'regras');
     if (x.ate !== undefined) int(x.ate, 'regras'); if (x.total !== undefined) int(x.total, 'regras');

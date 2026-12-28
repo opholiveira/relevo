@@ -1,6 +1,7 @@
 const D = {
   agora: <><path d="M3 15c3 0 3-7 6-7s3 9 6 9 3-6 6-6" /><circle cx="9" cy="8" r="1.6" fill="currentColor" /></>,
   painel: <path d="M5 20v-7M12 20V4M19 20v-10" />,
+  compromissos: <><rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M8.5 3v4M15.500 3v4M8 15h5" /></>,
   conta: <path d="M4 11l8-7 8 7v9H4z" />,
   fatura: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 10h18" /></>,
   salario: <path d="M12 4v13M6 11l6 6 6-6M5 21h14" />,

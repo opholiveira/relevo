@@ -51,7 +51,7 @@ const entra = (t: Lancamento['tipo']) => t === 'salario' || t === 'extra';
 export const HORIZONTE = 45;
 
 const diaDaCompra = (l: Lancamento) => l.compra ?? l.dia;
-const cartaoDe = (d: Dados, l: Lancamento) => d.cartoes.find(c => c.id === l.cartao) ?? d.cartoes[0];
+export const cartaoDe = (d: Dados, l: Lancamento) => d.cartoes.find(c => c.id === l.cartao) ?? d.cartoes[0];
 /** Dia em que o dinheiro sai da conta. Sem cartão cadastrado, conta como débito, para nunca sumir. */
 export function saiEm(d: Dados, l: Lancamento): Dia {
   const c = l.via === 'cartao' ? cartaoDe(d, l) : undefined;
@@ -157,14 +157,15 @@ export function resumo(e: Estado, chave: Dia): Mes {
 
   const comprasPorDia = porDia.map((_, i) => soma(lista.filter(l => l.dia === chave + i && !parcelaAntiga(l))));
 
-  // Só as compras que já existiam naquele mês.
+  // Só as compras que já existiam naquele mês. Cada parcela aparece no mês em que a fatura é paga.
   const parcelas: Mes['parcelas'] = [];
   const parceladas = e.dados.lancamentos.filter(l => l.parcela && diaDaCompra(l) <= limite);
   for (let i = 0; i < 12; i++) {
-    const m = somaMeses(chave, i), itens = parceladas.filter(l => l.dia >= m && l.dia <= fimDoMes(m));
+    const m = somaMeses(chave, i), itens = parceladas.filter(l => { const s = saiEm(e.dados, l); return s >= m && s <= fimDoMes(m); });
     parcelas.push({ mes: m, centavos: soma(itens), itens });
   }
   while (parcelas.length && parcelas[parcelas.length - 1].centavos === 0) parcelas.pop();
+  while (parcelas.length && parcelas[0].centavos === 0) parcelas.shift();
 
   const todos = meses(e), k = todos.indexOf(chave);
   const patrimonio = todos.slice(0, k + 1).map(m => ({ mes: m, ...patrimonioEm(e, Math.min(fimDoMes(m), e.hoje)) }));

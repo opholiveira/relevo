@@ -68,10 +68,10 @@ export function mudarDaliEmDiante(r: Regra, mes: Dia, centavos: number): Regra {
   return { ...r, so, valores: [...r.valores.filter(v => v.mes < m), { mes: m, centavos }] };
 }
 
-/** Muda valor e dia do pagamento de um mês em diante. Se o dia muda, a regra antiga termina e outra começa, para o passado ficar como foi. */
-export function mudarPagamento(r: Regra, mes: Dia, quando: Quando, centavos: number, novoId: string): Regra[] {
-  const nova = mudarDaliEmDiante(r, mes, centavos), m = inicioDoMes(mes);
-  if (quando.tipo === r.quando.tipo && quando.n === r.quando.n) return [nova];
+/** Muda valor, dia e forma de pagar de um mês em diante. Se o dia ou a forma muda, a regra antiga termina e outra começa, para o passado ficar como foi. */
+export function mudarPagamento(r: Regra, mes: Dia, quando: Quando, centavos: number, novoId: string, via: Pick<Regra, 'via' | 'cartao'> = { via: r.via, cartao: r.cartao }): Regra[] {
+  const nova = { ...mudarDaliEmDiante(r, mes, centavos), ...via }, m = inicioDoMes(mes);
+  if (quando.tipo === r.quando.tipo && quando.n === r.quando.n && (via.via ?? 'conta') === (r.via ?? 'conta') && via.cartao === r.cartao) return [nova];
   if (inicioDoMes(r.desde) >= m) return [{ ...nova, quando }];
   return [{ ...r, ate: m - 1 }, { ...nova, id: novoId, quando, desde: m }];
 }
@@ -96,6 +96,8 @@ export function expandir(c: Cadastro, ate: Dia): Dados {
     lancamentos: [
       ...c.regras.flatMap(r => ocorrencias(r, ate)), ...c.compras.flatMap(parcelas),
       ...recebido.map((x): Lancamento => ({ id: x.id, origem: x.id, dia: x.recebidoEm!, centavos: x.centavos, desc: x.desc, tipo: 'extra', via: 'conta', cat: 'Outros' })),
+      // O acerto não é uma compra: entra na fatura, mas não nos gastos do Painel.
+      ...c.cartoes.flatMap(k => (k.acertos ?? []).map((x): Lancamento => ({ id: x.id, dia: x.dia, centavos: x.centavos, desc: 'Acerto com o banco', tipo: 'conta', via: 'cartao', cartao: k.id, cat: 'Outros' }))),
     ],
     previstos: c.extras.filter(x => x.recebidoEm === undefined).map(({ id, dia, centavos, desc }) => ({ id, dia, centavos, desc })).sort((a, b) => a.dia - b.dia),
   };

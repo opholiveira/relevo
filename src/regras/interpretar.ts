@@ -4,6 +4,7 @@ import type { Categoria } from './modelo';
 
 export interface Lido {
   centavos: number; desc: string; cat: Categoria; via: 'conta' | 'cartao';
+  /** Qual cartão, quando há mais de um. */ cartao?: string;
   dia: Dia; vezes: number; tipo: 'gasto' | 'extra';
   /** Entrada que ainda não chegou. */
   previsto: boolean;
@@ -57,14 +58,17 @@ function diaEMes(d: number, m: number, hoje: Dia, s: Sentido): Dia | null {
 }
 
 /** Entende o texto no próprio aparelho. Sem valor claro, devolve null. */
-export function interpretar(texto: string, hoje: Dia, aprendido: Aprendido = {}): Lido | null {
-  let vezes = 1, dia = hoje, via: Lido['via'] | null = null, centavos = 0;
+export function interpretar(texto: string, hoje: Dia, aprendido: Aprendido = {}, cartoes: { id: string; nome: string }[] = []): Lido | null {
+  let cartao: string | undefined, vezes = 1, dia = hoje, via: Lido['via'] | null = null, centavos = 0;
   const ps = texto.trim().split(/\s+/), ts = ps.map(semAcento), resto: string[] = [];
   const previsto = ts.some(t => t === 'receber' || t === 'recebo'), tipo: Lido['tipo'] = previsto || ts.some(t => /^(recebi|ganhei)$/.test(t)) ? 'extra' : 'gasto';
   const sentido: Sentido = previsto ? 'futuro' : tipo === 'extra' ? 'passado' : 'perto';
   const ehValor = (t: string) => !/^[-−]/.test(t) && !!lerValor(t);
+  // "tênis 600 nubank": o nome de um cartão cadastrado diz por onde foi pago.
+  const nomes = cartoes.map(c => ({ id: c.id, ts: semAcento(c.nome.trim()).split(/\s+/).filter(Boolean) })).filter(c => c.ts.length).sort((a, b) => b.ts.length - a.ts.length);
   for (let i = 0; i < ps.length; i++) {
-    const t = ts[i];
+    const t = ts[i], nome = cartao === undefined && tipo === 'gasto' ? nomes.find(c => c.ts.every((x, k) => ts[i + k] === x)) : undefined;
+    if (nome) { cartao = nome.id; via = 'cartao'; i += nome.ts.length - 1; continue; }
     let m: RegExpMatchArray | null, d: Dia | null;
     if ((m = t.match(/^(\d{1,2})x$/)) && +m[1] >= 1) vezes = +m[1];
     else if (t === 'r$' || t === 'reais' || t === 'real') continue;
@@ -87,5 +91,5 @@ export function interpretar(texto: string, hoje: Dia, aprendido: Aprendido = {})
   const desc = frase ? frase[0].toUpperCase() + frase.slice(1) : tipo === 'extra' ? 'Entrada extra' : 'Gasto';
   if (tipo === 'extra') return { centavos, desc, cat: 'Outros', via: 'conta', dia, vezes: 1, tipo, previsto: previsto || dia > hoje };
   const sei = lembrar(aprendido, desc);
-  return { centavos, desc, cat: sei?.cat ?? categoriaDe(frase), via: via ?? (vezes > 1 ? 'cartao' : sei?.via ?? 'conta'), dia, vezes, tipo, previsto: false };
+  return { centavos, desc, cat: sei?.cat ?? categoriaDe(frase), via: via ?? (vezes > 1 ? 'cartao' : sei?.via ?? 'conta'), dia, vezes, tipo, previsto: false, ...(cartao ? { cartao } : {}) };
 }

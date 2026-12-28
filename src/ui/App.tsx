@@ -3,11 +3,13 @@ import { comCadastro, VersaoNova, type Documento } from '../dados/documento';
 import { apagar, gravar, ler, protegido } from '../dados/guarda';
 import { cadastroFicticio } from '../demo/dados';
 import { calcular } from '../regras/cadastro';
+import { cartoesAtivos } from '../regras/compromissos';
 import { hojeLocal } from '../regras/datas';
 import { brl } from '../regras/dinheiro';
 import { aprender, type Lido } from '../regras/interpretar';
 import { Contexto, novoId, type Acoes, type Tela } from './acoes';
 import { Agora } from './Agora';
+import { Compromissos } from './Compromissos';
 import { Comecar, Instalar, instalado } from './Comecar';
 import { Icone } from './icones';
 import { Lancar } from './Lancar';
@@ -18,7 +20,7 @@ import { TelaAberta } from './Telas';
 export type Novo = Lido & { antes?: Pick<Lido, 'cat' | 'via'> };
 
 export function App() {
-  const [hoje, setHoje] = useState(hojeLocal), [aba, setAba] = useState<'agora' | 'painel'>('agora');
+  const [hoje, setHoje] = useState(hojeLocal), [aba, setAba] = useState<'agora' | 'painel' | 'compromissos'>('agora');
   const [doc, setDoc] = useState<Documento | null>(null), [ficticio, setFicticio] = useState<Documento | null>(null);
   const [fase, setFase] = useState<'abrindo' | 'erro' | 'nova' | 'pronto'>('abrindo'), [noNavegador, setNoNavegador] = useState(false);
   const [pilha, setPilha] = useState<Tela[]>([]), [recado, setRecado] = useState<{ texto: string; antes?: Documento } | null>(null), relogio = useRef(0), [limpo, setLimpo] = useState(0);
@@ -60,19 +62,19 @@ export function App() {
     const id = novoId(), c = d.cadastro, { centavos, desc, dia } = l;
     const cadastro = l.tipo === 'extra'
       ? { ...c, extras: [...c.extras, { id, dia, centavos, desc, ...(l.previsto ? {} : { recebidoEm: dia }) }] }
-      : { ...c, compras: [...c.compras, { id, dia, centavos, desc, cat: l.cat, via: l.via, vezes: l.via === 'cartao' ? l.vezes : 1 }] };
+      : { ...c, compras: [...c.compras, { id, dia, centavos, desc, cat: l.cat, via: l.via, vezes: l.via === 'cartao' ? l.vezes : 1, ...(l.via === 'cartao' ? { cartao: l.cartao ?? (cartoesAtivos(c)[0] ?? c.cartoes[0]).id } : {}) }] };
     return { ...d, cadastro, aprendido: l.antes && l.tipo === 'gasto' ? aprender(d.aprendido, l.antes, l) : d.aprendido };
   }, l.tipo === 'extra' ? l.previsto ? `A receber: ${l.desc}, R$ ${brl(l.centavos)}` : `Entrada salva: ${l.desc}, R$ ${brl(l.centavos)}`
     : l.dia < atual.current!.cadastro.inicio && l.via === 'conta' ? 'Gasto salvo. Ele já estava no saldo que você informou' : `Gasto salvo: ${l.desc}, R$ ${brl(l.centavos)}`);
   const salvar = async (l: Novo) => {
     // O cartão só é pedido na primeira compra com ele.
-    if (l.tipo === 'gasto' && l.via === 'cartao' && !ativo!.cadastro.cartoes.length) { abrir({ k: 'cartao', depois: l }); return false; }
+    if (l.tipo === 'gasto' && l.via === 'cartao' && !cartoesAtivos(ativo!.cadastro).length) { abrir({ k: 'cartao', depois: l }); return false; }
     return guardaLido(l);
   };
   // Salvo depois de cadastrar o cartão: só agora o campo pode ser limpo.
   const salvaDepois = async (l: Novo) => { if (await guardaLido(l)) setLimpo(n => n + 1); };
   const desfazer = async () => { const a = recado?.antes; mostra(null); if (a) await muda(() => a); };
-  const abrir = (t: Tela) => { mostra(null); setPilha(p => [...p, t]); }, voltar = () => setPilha(p => p.slice(0, -1));
+  const abrir = (t: Tela, troca = false) => { mostra(null); setPilha(p => [...(troca ? p.slice(0, -1) : p), t]); }, voltar = () => setPilha(p => p.slice(0, -1));
   const troca = () => { setPilha([]); mostra(null); setAba('agora'); };
   const vai = async (d: Documento) => { try { await gravar(d); } catch { return false; } troca(); setDoc(d); setFicticio(null); protegido(true); return true; };
 
@@ -83,21 +85,23 @@ export function App() {
   if (!ativo || !estado) return !instalado() && !noNavegador ? <Instalar seguir={() => setNoNavegador(true)} exemplo={verExemplo} /> : <Comecar hoje={hoje} salvar={vai} exemplo={verExemplo} />;
 
   const acoes: Acoes = {
-    doc: ativo, hoje: estado.hoje, exemplo, muda, abrir, voltar, sairDoExemplo: () => { troca(); setFicticio(null); },
+    doc: ativo, estado, hoje: estado.hoje, exemplo, muda, abrir, voltar, sairDoExemplo: () => { troca(); setFicticio(null); },
     comecarDoZero: async () => { try { await apagar(); troca(); setDoc(null); } catch { mostra({ texto: 'Não consegui apagar. Feche o app e tente de novo' }); } },
   };
   const aberta = pilha[pilha.length - 1];
   // Fora das folhas, o aviso ocupa lugar próprio acima do campo, sem cobrir as opções do próximo gasto.
   const aviso = recado && <div key="aviso" class={`recado${aberta ? ' alto' : ''}`} role="status"><span>{recado.texto}</span>{recado.antes && <button onClick={desfazer}>Desfazer</button>}</div>;
   return <Contexto.Provider value={acoes}>
-    <main inert={!!aberta}>{aba === 'agora' ? <Agora key={`${estado.hoje}${exemplo}`} e={estado} /> : <Painel key={`${estado.hoje}${exemplo}`} e={estado} />}</main>
+    <main inert={!!aberta}>{aba === 'agora' ? <Agora key={`${estado.hoje}${exemplo}`} e={estado} /> : aba === 'painel' ? <Painel key={`${estado.hoje}${exemplo}`} e={estado} /> : <Compromissos key={`${estado.hoje}${exemplo}`} e={estado} />}</main>
     <footer class="pe" inert={!!aberta}>
       {!aberta && aviso}
-      <Lancar key={`${exemplo}${limpo}`} hoje={estado.hoje} aprendido={ativo.aprendido} salvar={salvar} />
-      <nav aria-label="Telas">{([['agora', 'Agora'], ['painel', 'Painel']] as const).map(([k, t]) => <button key={k} class={aba === k ? 'on' : ''} aria-current={aba === k ? 'page' : undefined} onClick={() => setAba(k)}><Icone n={k} /><span>{t}</span></button>)}</nav>
+      {/* Fica montado para não perder o que estava sendo escrito. */}
+      <div hidden={aba === 'compromissos'}><Lancar key={`${exemplo}${limpo}`} hoje={estado.hoje} aprendido={ativo.aprendido} cartoes={cartoesAtivos(ativo.cadastro)} salvar={salvar} /></div>
+      {aba === 'compromissos' && <button class="principal novo" onClick={() => abrir({ k: 'adicionar' })}>Adicionar</button>}
+      <nav aria-label="Telas">{([['agora', 'Agora'], ['painel', 'Painel'], ['compromissos', 'Compromissos']] as const).map(([k, t]) => <button key={k} class={aba === k ? 'on' : ''} aria-current={aba === k ? 'page' : undefined} onClick={() => setAba(k)}><Icone n={k} /><span>{t}</span></button>)}</nav>
       {exemplo && <button class="ficticio" onClick={acoes.sairDoExemplo}>Dados fictícios. <b>Sair do exemplo</b></button>}
     </footer>
-    {pilha.map((t, i) => <div key={`${i}${t.k}`} class="camada" inert={i < pilha.length - 1}><TelaAberta t={t} salvarLido={salvaDepois} restaurar={async d => muda(() => d, 'Backup restaurado').then(ok => { if (ok) setPilha([]); return ok; })} /></div>)}
+    {pilha.map((t, i) => <div key={`${i}${JSON.stringify(t)}`} class="camada" inert={i < pilha.length - 1}><TelaAberta t={t} salvarLido={salvaDepois} restaurar={async d => muda(() => d, 'Backup restaurado').then(ok => { if (ok) setPilha([]); return ok; })} /></div>)}
     {aberta && aviso}
   </Contexto.Provider>;
 }

@@ -2,22 +2,22 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { abrirBackup, criarBackup, NaoEhBackup, SENHA_MINIMA, SenhaErrada } from '../dados/backup';
 import { VersaoNova, type Documento } from '../dados/documento';
 import { protegido } from '../dados/guarda';
-import { calcular, encerrar, mudarPagamento, mudarSoNoMes, diaDaRegra, proxima, type Compra, type Regra } from '../regras/cadastro';
-import { diaDaSemana, inicioDoMes, nomeDoMes, paraIso, partes, porExtenso } from '../regras/datas';
+import { calcular, type Compra } from '../regras/cadastro';
+import { paraIso, partes, porExtenso } from '../regras/datas';
 import { brl, lerValor } from '../regras/dinheiro';
 import { aprender } from '../regras/interpretar';
 import { saldoEm, type Categoria } from '../regras/modelo';
 import { mudaCadastro, novoId, useAcoes, type Tela } from './acoes';
-import { Campo, Categorias, DataDe, DiaDoMes, lerQuando, Pagamento, Segmentos, Texto, textoDoValor, Valor, Vezes, type DiaDigitado } from './campos';
+import { Campo, Categorias, DataDe, Segmentos, Texto, textoDoValor, Valor, Vezes } from './campos';
 import { Folha, Linhas } from './Folha';
+import { Acerto, Adicionar, EditarCartao, EditarRegra, EmAndamento, Forma, VerFaturas } from './FolhasCompromissos';
 
-const comLetraMaiuscula = (t: string) => t && t[0].toUpperCase() + t.slice(1);
-export const quandoTexto = (r: Regra) => r.quando.tipo === 'dia' ? `todo dia ${r.quando.n}` : `todo ${r.quando.n}º dia útil`;
-const VALOR_RUIM = 'Escreva um valor, por exemplo 80 ou 23,90';
-const DIA_RUIM = 'Escreva um dia entre 1 e 31. Dia útil vai até 22';
+export const comLetraMaiuscula = (t: string) => t && t[0].toUpperCase() + t.slice(1);
+export const VALOR_RUIM = 'Escreva um valor, por exemplo 80 ou 23,90';
+export const DIA_RUIM = 'Escreva um dia entre 1 e 31. Dia útil vai até 22';
 
 /** Dois toques para apagar, sem janela no meio do caminho. */
-function Apagar({ texto, certeza, fazer }: { texto: string; certeza: string; fazer: () => void }) {
+export function Apagar({ texto, certeza, fazer }: { texto: string; certeza: string; fazer: () => void }) {
   const [certo, setCerto] = useState(false);
   return <button type="button" class="apagar" onClick={() => certo ? fazer() : setCerto(true)}>{certo ? certeza : texto}</button>;
 }
@@ -37,20 +37,20 @@ function CorrigirSaldo() {
 }
 
 function EditarLancamento({ id }: { id: string }) {
-  const { doc, hoje, muda, voltar, abrir } = useAcoes(), c = doc.cadastro;
+  const { doc, hoje, muda, voltar } = useAcoes(), c = doc.cadastro;
   const compra = c.compras.find(x => x.id === id), extra = c.extras.find(x => x.id === id), o = compra ?? extra;
   const [valor, setValor] = useState(o ? textoDoValor(o.centavos) : ''), [desc, setDesc] = useState(o?.desc ?? ''), [dia, setDia] = useState(extra?.recebidoEm ?? o?.dia ?? hoje);
-  const [cat, setCat] = useState<Categoria>(compra?.cat ?? 'Outros'), [via, setVia] = useState<Compra['via']>(compra?.via ?? 'conta'), [vezes, setVezes] = useState(compra?.vezes ?? 1);
+  const [cat, setCat] = useState<Categoria>(compra?.cat ?? 'Outros'), [por, setPor] = useState(compra?.via === 'cartao' ? compra.cartao ?? c.cartoes[0]?.id ?? 'conta' : 'conta'), [vezes, setVezes] = useState(compra?.vezes ?? 1);
   const [chegou, setChegou] = useState(extra ? extra.recebidoEm !== undefined : true), [erro, setErro] = useState(false);
   if (!o) return null;
+  const via: Compra['via'] = por === 'conta' ? 'conta' : 'cartao';
   const v = lerValor(valor), futuro = !!extra && chegou && dia > hoje;
   const salvar = async () => {
     if (!v || v < 0 || futuro) return setErro(true);
     const nome = comLetraMaiuscula(desc.trim()) || (extra ? 'Entrada extra' : 'Gasto');
-    if (compra && via === 'cartao' && !c.cartoes.length) return abrir({ k: 'cartao' });
     const ok = await muda(d => {
       const n = mudaCadastro(k => compra
-        ? { compras: k.compras.map(x => x.id === id ? { ...x, centavos: v, desc: nome, dia, cat, via, vezes: via === 'cartao' ? vezes : 1 } : x) }
+        ? { compras: k.compras.map(x => x.id === id ? { ...x, centavos: v, desc: nome, dia, cat, via, cartao: via === 'cartao' ? por : undefined, vezes: via === 'cartao' ? vezes : 1 } : x) }
         : { extras: k.extras.map(x => x.id === id ? { id, dia, centavos: v, desc: nome, ...(chegou ? { recebidoEm: dia } : {}) } : x) })(d);
       return compra ? { ...n, aprendido: aprender(n.aprendido, compra, { desc: nome, cat, via }) } : n;
     }, 'Mudança salva');
@@ -63,7 +63,7 @@ function EditarLancamento({ id }: { id: string }) {
     {extra && <Segmentos rotulo="Já recebi?" opcoes={[['sim', 'Já recebi'], ['nao', 'Ainda não']] as const} valor={chegou ? 'sim' : 'nao'} mudar={x => setChegou(x === 'sim')} />}
     <Campo rotulo={extra ? chegou ? 'Recebi em' : 'Previsto para' : 'Data'} erro={futuro ? 'Esta data ainda não chegou. Mude a data ou escolha Ainda não' : null} nota={extra && !chegou ? 'Só entra no saldo quando você marcar como recebido.' : dia < c.inicio ? 'Antes do começo do uso: aparece no Painel, mas não muda o saldo.' : undefined}>{i => <DataDe id={i} valor={dia} mudar={setDia} />}</Campo>
     {compra && <><div class="linha-campo"><span class="rotulo">Categoria</span><Categorias valor={cat} mudar={setCat} /></div>
-      <Segmentos rotulo="Como paguei" opcoes={[['conta', 'Débito'], ['cartao', 'Cartão']] as const} valor={via} mudar={setVia} />
+      <div class="linha-campo"><span class="rotulo">Como paguei</span><Forma valor={por} mudar={setPor} /></div>
       {via === 'cartao' && <div class="linha-campo"><span class="rotulo">Parcelas</span><Vezes valor={vezes} mudar={setVezes} /></div>}</>}
     <Apagar texto={compra ? 'Apagar gasto' : 'Apagar entrada'} certeza="Tocar de novo para apagar" fazer={apagar} />
   </Folha>;
@@ -76,59 +76,6 @@ function Lancamentos() {
   return <Folha titulo="Lançamentos" fechar={voltar} rotulo="Voltar">
     {todos.length ? <Linhas itens={todos.slice(0, n).map(x => ({ nome: x.desc, nota: `${porExtenso(x.dia)}, ${x.nota}`, valor: x.sinal + brl(x.centavos), tocar: () => abrir({ k: 'lancamento', id: x.id }) }))} /> : <p class="nota">Nada lançado ainda. Na tela Agora, escreva por exemplo mercado 80.</p>}
     {todos.length > n && <button type="button" class="mais" onClick={() => setN(n + 100)}>Mostrar mais</button>}
-  </Folha>;
-}
-
-function Pagamentos() {
-  const { doc, hoje, voltar, abrir } = useAcoes(), rs = doc.cadastro.regras.filter(r => r.tipo === 'salario').map(r => ({ r, p: proxima(r, hoje) })).filter(x => x.p);
-  return <Folha titulo="Salário" fechar={voltar} rotulo="Voltar">
-    <Linhas itens={rs.map(({ r, p }) => ({ nome: r.desc, nota: `${quandoTexto(r)}, próximo em ${porExtenso(p!.dia)}`, valor: brl(p!.centavos), tocar: () => abrir({ k: 'pagamento', id: r.id }) }))} />
-    {!rs.length && <p class="nota">Nenhum salário cadastrado.</p>}
-    <button type="button" class="mais" onClick={() => abrir({ k: 'pagamento' })}>{rs.length ? 'Adicionar outro pagamento' : 'Adicionar salário'}</button>
-    {!!rs.length && <p class="nota">Use outro pagamento se você recebe um adiantamento no mês.</p>}
-  </Folha>;
-}
-
-function EditarPagamento({ id, mes }: { id?: string; mes?: number }) {
-  const { doc, hoje, muda, voltar } = useAcoes(), r = doc.cadastro.regras.find(x => x.id === id), prox = r && proxima(r, hoje);
-  // A chave do mês vem no fim do id da ocorrência.
-  const m = mes ?? (prox ? +prox.id.split(':').pop()! : inicioDoMes(hoje)), nesteMes = r?.so?.[m];
-  const atual = r ? nesteMes?.centavos ?? r.valores.reduce((v, x) => x.mes <= m ? x.centavos : v, r.valores[0].centavos) : 0;
-  const [valor, setValor] = useState(r ? textoDoValor(atual) : ''), [q, setQ] = useState<DiaDigitado>(r ? { tipo: r.quando.tipo, n: String(r.quando.n) } : { tipo: 'dia', n: '' });
-  const [desc, setDesc] = useState(r?.desc ?? (doc.cadastro.regras.some(x => x.tipo === 'salario') ? 'Adiantamento' : 'Salário')), [so, setSo] = useState<'so' | 'todos'>('todos'), [erro, setErro] = useState(false);
-  const v = lerValor(valor), quando = lerQuando(q), nomeMes = nomeDoMes(m);
-  const dia = quando && (r ? diaDaRegra(quando, m) : [m, inicioDoMes(m + 40)].map(x => diaDaRegra(quando, x)).find(d => d > hoje));
-  const salvar = async () => {
-    if (!v || v < 0 || !quando) return setErro(true);
-    const nome = desc.trim() || 'Salário';
-    const ok = await muda(mudaCadastro(c => ({ regras: r
-      ? c.regras.flatMap(x => x.id !== r.id ? [x] : so === 'so' ? [mudarSoNoMes(x, m, { centavos: v, dia: diaDaRegra(quando, m) })] : mudarPagamento({ ...x, desc: nome }, m, quando, v, novoId()))
-      : [...c.regras, { id: novoId(), desc: nome, tipo: 'salario' as const, quando, desde: hoje + 1, valores: [{ mes: inicioDoMes(hoje), centavos: v }] }] })), 'Salário salvo');
-    if (ok) voltar();
-  };
-  const parar = async () => { if (await muda(mudaCadastro(c => ({ regras: c.regras.flatMap(x => x.id === r!.id ? encerrar(x, hoje) : [x]) })), `${r!.desc} encerrado`)) voltar(); };
-  return <Folha titulo={r ? `Mudar ${r.desc.toLowerCase()}` : 'Novo pagamento'} fechar={voltar} acao={{ texto: 'Salvar', fazer: salvar }}>
-    <Campo rotulo="Valor que cai na conta" erro={erro && !v ? VALOR_RUIM : null}>{i => <Valor id={i} valor={valor} mudar={setValor} />}</Campo>
-    <Campo rotulo="Dia do pagamento" erro={erro && !quando ? DIA_RUIM : null} nota={dia ? `${r ? 'O pagamento' : 'O próximo'} cai em ${porExtenso(dia)}, ${diaDaSemana(dia)}.` : undefined}>{i => <Pagamento id={i} valor={q} mudar={setQ} />}</Campo>
-    {r && <div class="linha-campo"><span class="rotulo">A mudança vale</span><Segmentos rotulo="A mudança vale" opcoes={[['so', `Só em ${nomeMes}`], ['todos', `De ${nomeMes} em diante`]] as const} valor={so} mudar={setSo} /></div>}
-    {so === 'todos' && <Campo rotulo="Nome">{i => <Texto id={i} valor={desc} mudar={setDesc} max={30} />}</Campo>}
-    {r && <Apagar texto="Não recebo mais" certeza="Tocar de novo para encerrar" fazer={parar} />}
-  </Folha>;
-}
-
-function EditarCartao({ depois, salvarLido }: { depois?: Extract<Tela, { k: 'cartao' }>['depois']; salvarLido: (l: NonNullable<typeof depois>) => void }) {
-  const { doc, muda, voltar } = useAcoes(), c = doc.cadastro.cartoes[0];
-  const [fecha, setFecha] = useState(c ? String(c.fecha) : ''), [vence, setVence] = useState(c ? String(c.vence) : ''), [erro, setErro] = useState(false);
-  const f = lerQuando({ tipo: 'dia', n: fecha })?.n, v = lerQuando({ tipo: 'dia', n: vence })?.n;
-  const salvar = async () => {
-    if (!f || !v) return setErro(true);
-    const ok = await muda(mudaCadastro(k => ({ cartoes: c ? k.cartoes.map(x => x.id === c.id ? { ...x, fecha: f, vence: v } : x) : [{ id: novoId(), nome: 'Cartão', limite: 0, fecha: f, vence: v }] })), depois ? undefined : 'Cartão salvo');
-    if (ok) { voltar(); if (depois) salvarLido(depois); }
-  };
-  return <Folha titulo={c ? 'Seu cartão' : 'Quando vence sua fatura'} fechar={voltar} acao={{ texto: depois ? 'Salvar gasto' : 'Salvar', fazer: salvar }}>
-    {!c && <p class="intro">Com esses dois dias, cada compra cai na fatura certa. Você encontra os dois na fatura ou no app do cartão.</p>}
-    <Campo rotulo="Dia em que a fatura fecha" erro={erro && !f ? 'Escreva um dia entre 1 e 31' : null} nota="Compras a partir deste dia vão para a próxima fatura.">{i => <DiaDoMes id={i} valor={fecha} mudar={setFecha} rotulo="de cada mês" />}</Campo>
-    <Campo rotulo="Dia em que a fatura vence" erro={erro && !v ? 'Escreva um dia entre 1 e 31' : null}>{i => <DiaDoMes id={i} valor={vence} mudar={setVence} rotulo="de cada mês" />}</Campo>
   </Folha>;
 }
 
@@ -206,16 +153,14 @@ export function Restaurar({ hoje, temDados, aplicar, voltar }: { hoje: number; t
 export const diasSemBackup = (d: Documento, hoje: number) => hoje - (d.ultimoBackup ?? d.cadastro.inicio);
 
 function Ajustes() {
-  const { doc, hoje, exemplo, voltar, abrir, sairDoExemplo, comecarDoZero } = useAcoes(), c = doc.cadastro, cartao = c.cartoes[0];
+  const { doc, hoje, exemplo, voltar, abrir, sairDoExemplo, comecarDoZero } = useAcoes(), c = doc.cadastro;
   const [prot, setProt] = useState<boolean | null>(null);
   useEffect(() => { protegido().then(setProt); }, []);
   const dias = diasSemBackup(doc, hoje), n = c.compras.length + c.extras.length;
   return <Folha titulo="Ajustes" fechar={voltar}>
     <Linhas itens={[
-      { nome: 'Salário', nota: 'Valor, dia e outros pagamentos', tocar: () => abrir({ k: 'pagamentos' }) },
       { nome: 'Corrigir saldo', nota: 'Quando o app e o banco não batem', tocar: () => abrir({ k: 'saldo' }) },
       { nome: 'Lançamentos', nota: n === 1 ? '1 gasto ou entrada' : `${n} gastos e entradas`, tocar: () => abrir({ k: 'lancamentos' }) },
-      { nome: 'Cartão', nota: cartao ? `fecha dia ${cartao.fecha}, vence dia ${cartao.vence}` : 'Dias da fatura', tocar: () => abrir({ k: 'cartao' }) },
       ...(exemplo ? [] : [
         { nome: 'Fazer backup', nota: doc.ultimoBackup === null ? 'Nenhum backup feito ainda' : dias <= 0 ? 'Último feito hoje' : `Último há ${dias} ${dias === 1 ? 'dia' : 'dias'}`, tocar: () => abrir({ k: 'backup' }) },
         { nome: 'Restaurar backup', nota: 'Trazer os dados de um arquivo', tocar: () => abrir({ k: 'restaurar' }) }]),
@@ -233,9 +178,12 @@ export function TelaAberta({ t, salvarLido, restaurar }: { t: Tela; salvarLido: 
     case 'saldo': return <CorrigirSaldo />;
     case 'lancamentos': return <Lancamentos />;
     case 'lancamento': return <EditarLancamento id={t.id} />;
-    case 'pagamentos': return <Pagamentos />;
-    case 'pagamento': return <EditarPagamento id={t.id} mes={t.mes} />;
-    case 'cartao': return <EditarCartao depois={t.depois} salvarLido={salvarLido} />;
+    case 'adicionar': return <Adicionar />;
+    case 'regra': return <EditarRegra id={t.id} mes={t.mes} tipo={t.tipo} />;
+    case 'faturas': return <VerFaturas id={t.id} />;
+    case 'acerto': return <Acerto id={t.id} vence={t.vence} />;
+    case 'andamento': return <EmAndamento />;
+    case 'cartao': return <EditarCartao id={t.id} depois={t.depois} segue={t.segue} salvarLido={salvarLido} />;
     case 'backup': return <Backup />;
     case 'restaurar': return <Restaurar hoje={hoje} temDados aplicar={restaurar} voltar={voltar} />;
   }
